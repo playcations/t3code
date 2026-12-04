@@ -1,0 +1,236 @@
+name: Fork Android Preview
+run-name: Android Preview from ${{ github.sha }}
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-android-preview
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed ARM64 APK
+    if: github.repository == 'playcations/t3code' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      apk: ${{ steps.version.outputs.apk }}
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      APP_VARIANT: preview
+      T3CODE_MOBILE_UPDATES_ENABLED: "0"
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_NO_GIT_STATUS: "1"
+      NODE_OPTIONS: --max-old-space-size=4096
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Make room for Android
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /opt/ghc
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache
+          echo "CCACHE_DIR=$RUNNER_TEMP/fork-android-ccache" >> "$GITHUB_ENV"
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Restore Android caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ${{ env.CCACHE_DIR }}
+          key: fork-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            fork-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}-
+            fork-android-${{ runner.os }}-
+
+      - name: Install Android tools
+        run: sdkmanager 'platform-tools' 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+
+      - name: Choose an upgrade-safe version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE_FLOOR: ${{ vars.FORK_ANDROID_VERSION_CODE_FLOOR }}
+        run: node .github/scripts/fork-android-version.cjs
+
+      - name: Prepare private build files
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FORK_ANDROID_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.FORK_ANDROID_GOOGLE_SERVICES_JSON }}
+          PUBLIC_ENV: ${{ secrets.FORK_ANDROID_PUBLIC_ENV }}
+        run: |
+          python3 - <<'PY'
+          import base64,json,os,pathlib
+          for name in ['KEYSTORE_BASE64','GOOGLE_SERVICES_JSON','PUBLIC_ENV']:
+              if not os.environ.get(name):raise SystemExit(f'Missing build secret: {name}')
+          directory=pathlib.Path(os.environ['RUNNER_TEMP'])/'fork-android'
+          directory.mkdir(mode=0o700)
+          key=directory/'preview.keystore'
+          key.write_bytes(base64.b64decode(os.environ['KEYSTORE_BASE64'],validate=True))
+          config=json.loads(os.environ['GOOGLE_SERVICES_JSON'])
+          assert 'private_key' not in config
+          assert any(c['client_info']['android_client_info']['package_name']=='com.t3tools.t3code.preview' for c in config['client'])
+          google=directory/'google-services.json'
+          google.write_text(json.dumps(config))
+          env=pathlib.Path('.env.local')
+          env.write_text(os.environ['PUBLIC_ENV'])
+          for path in [key,google,env]:path.chmod(0o600)
+          with open(os.environ['GITHUB_ENV'],'a') as output:
+              output.write(f'T3CODE_ANDROID_GOOGLE_SERVICES_FILE={google}\n')
+          PY
+
+      - name: Generate native Preview project
+        working-directory: apps/mobile
+        run: vp exec expo prebuild --platform android --no-install
+
+      - name: Apply version code and existing Preview key
+        run: |
+          python3 - <<'PY'
+          import os,pathlib,re,shutil
+          gradle=pathlib.Path('apps/mobile/android/app/build.gradle')
+          text,count=re.subn(r'\bversionCode\s+\d+','versionCode '+os.environ['FORK_ANDROID_VERSION_CODE'],gradle.read_text(),count=1)
+          assert count==1
+          gradle.write_text(text)
+          shutil.copy2(pathlib.Path(os.environ['RUNNER_TEMP'])/'fork-android/preview.keystore',gradle.parent/'debug.keystore')
+          PY
+
+      - name: Build standalone ARM64 release
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 --console=plain
+
+      - name: Verify and package APK
+        env:
+          EXPECTED_CERTIFICATE: ${{ vars.FORK_ANDROID_SIGNING_SHA256 }}
+          BUILT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,shutil,subprocess,zipfile
+          sdk=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/37.0.0'
+          source=pathlib.Path('apps/mobile/android/app/build/outputs/apk/release/app-release.apk')
+          def run(*args):return subprocess.check_output([str(a) for a in args],text=True)
+          badging=run(sdk/'aapt','dump','badging',source)
+          attrs=dict(re.findall(r"(\w+)='([^']*)'",badging.splitlines()[0]))
+          assert attrs['name']=='com.t3tools.t3code.preview'
+          assert attrs['versionName']==os.environ['T3CODE_MOBILE_VERSION']
+          assert attrs['versionCode']==os.environ['FORK_ANDROID_VERSION_CODE']
+          assert "native-code: 'arm64-v8a'" in badging and 'application-debuggable' not in badging
+          cert=run(sdk/'apksigner','verify','--print-certs',source)
+          fingerprint=re.search(r'certificate SHA-256 digest: ([0-9a-f]+)',cert)[1]
+          assert re.fullmatch(r'[0-9a-f]{64}',os.environ['EXPECTED_CERTIFICATE'])
+          assert fingerprint==os.environ['EXPECTED_CERTIFICATE']
+          manifest=run(sdk/'aapt','dump','xmltree',source,'AndroidManifest.xml')
+          updates=manifest.split('expo.modules.updates.ENABLED"',1)[1].split('E: ',1)[0]
+          assert re.search(r'android:value.*\(type 0x12\)0x0(?:\s|$)',updates)
+          config=json.loads(pathlib.Path(os.environ['T3CODE_ANDROID_GOOGLE_SERVICES_FILE']).read_text())
+          client=next(c for c in config['client'] if c['client_info']['android_client_info']['package_name']==attrs['name'])
+          resources=run(sdk/'aapt','dump','--values','resources',source)
+          for key,value in {'google_app_id':client['client_info']['mobilesdk_app_id'],'gcm_defaultSenderId':config['project_info']['project_number'],'project_id':config['project_info']['project_id']}.items():
+              assert f'string/{key}' in resources and value in resources
+          key=(pathlib.Path(os.environ['RUNNER_TEMP'])/'fork-android/preview.keystore').read_bytes()
+          with zipfile.ZipFile(source) as archive:
+              assert archive.getinfo('assets/index.android.bundle').file_size>1000000
+              assert {n.split('/')[1] for n in archive.namelist() if n.startswith('lib/')}=={'arm64-v8a'}
+              for item in archive.infolist():
+                  if not item.is_dir():assert key not in archive.read(item),'Signing key found in APK'
+          output=pathlib.Path('dist/fork-android')
+          output.mkdir(parents=True)
+          apk=output/os.environ['FORK_ANDROID_APK_NAME']
+          shutil.copy2(source,apk)
+          with apk.open('rb') as stream:checksum=hashlib.file_digest(stream,'sha256').hexdigest()
+          metadata={'version':attrs['versionName'],'versionCode':int(attrs['versionCode']),'package':attrs['name'],'source':os.environ['BUILT_SHA'],'sha256':checksum,'sizeBytes':apk.stat().st_size,'signingCertificateSha256':fingerprint,'abi':['arm64-v8a'],'expoUpdatesEnabled':False,'firebaseConfigurationPresent':True}
+          (output/'build-info.json').write_text(json.dumps(metadata,indent=2)+'\n')
+          (output/'SHA256SUMS.txt').write_text(f'{checksum}  {apk.name}\n')
+          PY
+
+      - name: Upload verified APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/fork-android/*.apk
+            dist/fork-android/build-info.json
+            dist/fork-android/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Remove private build files
+        if: always()
+        run: rm -f .env.local apps/mobile/android/app/debug.keystore apps/mobile/android/app/google-services.json "$RUNNER_TEMP/fork-android/preview.keystore" "$RUNNER_TEMP/fork-android/google-services.json"
+
+  publish:
+    name: Publish APK prerelease
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download verified build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release
+
+      - name: Publish immutable prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILT_SHA: ${{ github.sha }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          APK: ${{ needs.build.outputs.apk }}
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS.txt
+          python3 - <<'PY'
+          import json,os,pathlib
+          metadata=json.loads(pathlib.Path('build-info.json').read_text())
+          assert metadata['source']==os.environ['BUILT_SHA']
+          assert metadata['version']==os.environ['VERSION']
+          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}` after a push to this fork's main branch.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nThe project grouping, inbox sections, Mark unread, and notification diagnostics changes are included. Firebase push delivery still requires a matching sender.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
+          PY
+          if gh release view "$TAG" --json targetCommitish > existing.json 2>/dev/null; then
+            test "$(jq -r .targetCommitish existing.json)" = "$BUILT_SHA"
+            gh release upload "$TAG" "$APK" SHA256SUMS.txt build-info.json --clobber
+            gh release edit "$TAG" --draft=false --prerelease --title "Android Preview $VERSION" --notes-file notes.md
+          else
+            gh release create "$TAG" "$APK" SHA256SUMS.txt build-info.json --target "$BUILT_SHA" --prerelease --title "Android Preview $VERSION" --notes-file notes.md
+          fi
+          {
+            echo "### Android Preview $VERSION"
+            echo "[Download APK](https://github.com/$GH_REPO/releases/download/$TAG/$APK)"
+            echo "[Release](https://github.com/$GH_REPO/releases/tag/$TAG)"
+          } >> "$GITHUB_STEP_SUMMARY"

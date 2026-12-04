@@ -53,7 +53,23 @@ const mobileWorkflows = [
   "workflows/mobile-eas-preview-build.yml",
   "workflows/mobile-eas-production.yml",
   "workflows/mobile-eas-production-build.yml",
+  "workflows/fork-android-preview.yml",
 ];
+
+test("fork Android signing runs only on the fork's main and publishes without build secrets", () => {
+  const workflow = read("workflows/fork-android-preview.yml");
+  const { build, publish } = jobs("workflows/fork-android-preview.yml");
+  assert.doesNotMatch(workflow.split(/^jobs:\n/m)[0], /pull_request/);
+  assert.match(
+    build,
+    /github\.repository == 'playcations\/t3code' && github\.ref == 'refs\/heads\/main'/,
+  );
+  assert.match(build, /^ {6}contents: read$/m);
+  assert.doesNotMatch(publish, /secrets\.|actions\/checkout|setup-ci-deps|gradlew/);
+  assert.match(publish, /^ {4}needs: build$/m);
+  assert.match(publish, /sha256sum --check SHA256SUMS\.txt/);
+  assert.doesNotMatch(workflow, /FCM_SERVICE_ACCOUNT|FIREBASE_SERVICE_ACCOUNT/);
+});
 
 for (const path of mobileWorkflows) {
   test(`${path}: no job that installs or builds can push to the repository`, () => {
