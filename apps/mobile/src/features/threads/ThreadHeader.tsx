@@ -1,5 +1,15 @@
 import { Platform } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
+
+import * as Dialog from "../../components/ui/Dialog";
+import { serverEnvironment } from "../../state/server";
+import { shellEnvironment } from "../../state/shell";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
@@ -26,6 +36,7 @@ export function ThreadHeader(props: {
     readonly onMarkUnread: () => void;
   };
   readonly hasThreadCwd: boolean;
+  readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
 }) {
@@ -36,11 +47,15 @@ export function ThreadHeader(props: {
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
+  const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
-          accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
+          accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
           icon: "folder",
           selected: filesVisible,
           disabled: !props.gitControls.canOpenFiles,
@@ -49,12 +64,32 @@ export function ThreadHeader(props: {
         },
       ]
     : [];
+  if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
+    actions.push({
+      accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,
+      icon: "desktopcomputer",
+      subtitle: serverConfig.environment.label,
+      overflowOnly: true,
+      disabled: !canOperate,
+      onPress: async () => {
+        if (!props.cwd || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
+          return;
+        const result = await openInEditor({
+          environmentId,
+          input: { cwd: props.cwd, editor: "devin" },
+        });
+        if (AsyncResult.isFailure(result)) {
+          Dialog.alert(gt`Open in ${{ editor: "Devin" }}`, String(Cause.squash(result.cause)));
+        }
+      },
+    });
+  }
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
   if (props.threadActions) {
     const { markUnreadDisabled, onMarkUnread } = props.threadActions;
     if (Platform.OS === "android") {
       actions.push({
-        accessibilityLabel: gt("Mark unread"),
+        accessibilityLabel: gt`Mark unread`,
         icon: "circle.fill",
         disabled: markUnreadDisabled,
         onPress: onMarkUnread,
@@ -62,13 +97,13 @@ export function ThreadHeader(props: {
       });
     } else {
       menus.push({
-        title: gt("Thread actions"),
+        title: gt`Thread actions`,
         icon: "ellipsis.circle",
         separateBackground: false,
         items: [
           {
             id: "mark-unread",
-            title: gt("Mark unread"),
+            title: gt`Mark unread`,
             icon: "circle.fill",
             disabled: markUnreadDisabled,
             onPress: onMarkUnread,
@@ -87,7 +122,7 @@ export function ThreadHeader(props: {
       backInSplitView={
         props.onReturnToThread
           ? {
-              accessibilityLabel: gt("Return to chat"),
+              accessibilityLabel: gt`Return to chat`,
               icon: "chevron.left",
               onPress: props.onReturnToThread,
             }

@@ -11,7 +11,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 import type { EnvironmentProject } from "./models.ts";
 import { normalizeProjectPathForComparison, preferredPathSeparator } from "./projects.ts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 const SCRATCH_PROJECT_SCOPE_KEY = "\0no-project";
 
@@ -99,6 +99,26 @@ export function groupIconFallbacks<
     (member) =>
       member.environmentId !== representative.environmentId || member.id !== representative.id,
   );
+}
+
+/**
+ * The members whose icons a checkout's rows fall back to, in the order its group's own row tries
+ * them: the representative first, then the rest, never the checkout itself.
+ */
+export function memberIconFallbacks<
+  TProject extends Pick<EnvironmentProject, "environmentId" | "id">,
+>(
+  members: ReadonlyArray<TProject>,
+  representative: Pick<TProject, "environmentId" | "id">,
+  member: Pick<TProject, "environmentId" | "id">,
+) {
+  const others = groupIconFallbacks(members, member);
+  const first = others.find(
+    (candidate) =>
+      candidate.environmentId === representative.environmentId &&
+      candidate.id === representative.id,
+  );
+  return first ? [first, ...others.filter((candidate) => candidate !== first)] : others;
 }
 
 export function derivePhysicalProjectKeyFromPath(environmentId: string, cwd: string): string {
@@ -386,7 +406,7 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
     readonly preferredEnvironmentId?: EnvironmentId | null;
     readonly groupScratchProjects?: boolean;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ReadonlyArray<ProjectGroup<TProject>> {
   const projectsByPhysicalKey = new Map<string, TProject[]>();
   for (const project of input.projects) {

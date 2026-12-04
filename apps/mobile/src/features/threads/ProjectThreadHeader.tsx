@@ -84,7 +84,7 @@ export function ProjectThreadHeader(props: {
       </RowPressable>
       <RowPressable
         accessibilityRole="button"
-        accessibilityLabel={gt("New thread in {project}", { project: item.title })}
+        accessibilityLabel={gt`New thread in ${{ project: item.title }}`}
         onPress={props.onNewThread}
         disabled={item.disabled}
         className="min-h-12 min-w-12 items-center justify-center rounded-xl"
