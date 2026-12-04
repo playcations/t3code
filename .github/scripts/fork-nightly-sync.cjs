@@ -38,19 +38,31 @@ function createNightlyCandidate({ cwd, base, nightly }) {
   const state = readState(cwd, base);
   git(cwd, ["merge-base", "--is-ancestor", state.nightly.commit, base]);
   // Old fork history contains unreleased commits; diff from the pinned nightly, not merge-base.
-  const patch = git(cwd, ["diff", "--binary", "--full-index", state.nightly.commit, base], {
-    encoding: null,
-  });
-  git(cwd, ["checkout", "--detach", nightly.commit]);
-  const applied = spawnSync(
-    "git",
-    ["-c", "core.hooksPath=/dev/null", "apply", "--3way", "--binary", "-"],
+  const patch = git(
+    cwd,
+    [
+      "diff",
+      "--binary",
+      "--full-index",
+      state.nightly.commit,
+      base,
+      "--",
+      ".",
+      ":(exclude).github",
+    ],
     {
-      cwd,
-      input: patch,
-      encoding: "utf8",
+      encoding: null,
     },
   );
+  git(cwd, ["checkout", "--detach", nightly.commit]);
+  const applied =
+    patch.length === 0
+      ? { status: 0 }
+      : spawnSync("git", ["-c", "core.hooksPath=/dev/null", "apply", "--3way", "--binary", "-"], {
+          cwd,
+          input: patch,
+          encoding: "utf8",
+        });
   if (applied.status !== 0) {
     const conflicts = git(cwd, ["diff", "--name-only", "--diff-filter=U"])
       .trim()
@@ -58,6 +70,8 @@ function createNightlyCandidate({ cwd, base, nightly }) {
       .filter(Boolean);
     return { status: "conflict", conflicts, detail: applied.stderr, base, nightly };
   }
+  // Workflow files require a broader token to rewrite; this fork owns its CI configuration.
+  git(cwd, ["restore", `--source=${base}`, "--staged", "--worktree", "--", ".github"]);
   writeFileSync(
     path.join(cwd, STATE_PATH),
     JSON.stringify({ schemaVersion: 1, nightly, pendingValidation: false }, null, 2) + "\n",

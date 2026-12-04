@@ -4,6 +4,8 @@ Push to this fork's `main` or use **Fork Android Preview → Run workflow** to b
 
 Builds follow the newest **published nightly release** in `pingdotgg/t3code`, selected by publication time. They do not follow unreleased `upstream/main` commits. `.github/fork-nightly.json` records the exact nightly tag and source commit.
 
+The fork owns `.github`: its CI configuration is retained during synchronization. Updating upstream CI definitions is a manual maintenance task. This avoids granting automation a personal token with permission to rewrite workflows; application code still follows the published nightly plus the fork's changes.
+
 The workflow reapplies the fork's tree changes relative to that recorded nightly onto the new release. It validates and builds a temporary candidate, publishes the verified APK, then fast-forwards `main` only if nobody changed it during the build. It never force-pushes `main`. Ordinary pushes and scheduled syncs share a concurrency group.
 
 Conflicts and validation or build failures leave the current main and release intact and open or update one **Upstream nightly sync needs attention** issue. The issue closes after a successful sync. Failed candidate branches remain for diagnosis; successful ones are removed.

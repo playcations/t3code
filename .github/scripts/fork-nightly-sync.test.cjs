@@ -27,13 +27,16 @@ async function repository(
     git("config", "user.email", "test@example.com");
     write("upstream.txt", "published\n");
     write("shared.txt", "base\n");
+    mkdirSync(join(cwd, ".github/workflows"), { recursive: true });
+    write(".github/workflows/build.yml", "name: upstream original\n");
     const released = commit("published nightly");
     write("unreleased.txt", "must not ship\n");
     const unreleased = commit("unreleased upstream work");
     git("rm", "unreleased.txt");
     write("fork.txt", "personal feature\n");
+    write(".github/workflows/build.yml", "name: personal fork build\n");
     if (conflict) write("shared.txt", "fork change\n");
-    mkdirSync(join(cwd, ".github"));
+    mkdirSync(join(cwd, ".github"), { recursive: true });
     const pinned = {
       repository: "pingdotgg/t3code",
       tag: "v0.1.0-nightly.20260101.1",
@@ -47,6 +50,7 @@ async function repository(
     const base = commit("align released tree and add fork feature");
     git("checkout", "--quiet", "--detach", releaseUnreleased ? unreleased : released);
     write("upstream.txt", "next published nightly\n");
+    write(".github/workflows/build.yml", "name: upstream revised build\n");
     if (conflict) write("shared.txt", "upstream change\n");
     const next = commit("new published nightly");
     git("checkout", "--quiet", "main");
@@ -63,6 +67,11 @@ test("nightly candidates preserve fork changes and history while excluding unrel
     assert.equal(candidate.status, "candidate");
     assert.equal(git("show", `${candidate.sha}:fork.txt`), "personal feature");
     assert.equal(git("show", `${candidate.sha}:upstream.txt`), "next published nightly");
+    assert.equal(
+      git("show", `${candidate.sha}:.github/workflows/build.yml`),
+      "name: personal fork build",
+    );
+    assert.equal(git("diff", "--name-only", base, candidate.sha, "--", ".github/workflows"), "");
     assert.equal(git("ls-tree", candidate.sha, "unreleased.txt"), "");
     git("merge-base", "--is-ancestor", base, candidate.sha);
     git("merge-base", "--is-ancestor", unreleased, candidate.sha);
@@ -82,6 +91,21 @@ test("a conflicting fork patch creates no candidate and leaves main intact", () 
     assert.equal(result.sha, undefined);
     assert.equal(git("rev-parse", "main"), base);
   }, true));
+
+test("a fork with only CI customizations can still follow a new nightly", () =>
+  repository(({ cwd, git, nightly }) => {
+    git("rm", "fork.txt");
+    git("commit", "--quiet", "-m", "keep only CI customizations");
+    const base = git("rev-parse", "HEAD");
+    const candidate = createNightlyCandidate({ cwd, base, nightly });
+    assert.equal(candidate.status, "candidate");
+    assert.equal(git("show", `${candidate.sha}:upstream.txt`), "next published nightly");
+    assert.equal(
+      git("show", `${candidate.sha}:.github/workflows/build.yml`),
+      "name: personal fork build",
+    );
+    assert.equal(git("rev-parse", "main"), base);
+  }));
 
 test("initial validation of the pinned nightly changes only its pending marker", () =>
   repository(
