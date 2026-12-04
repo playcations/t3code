@@ -83,6 +83,18 @@ test("a conflicting fork patch creates no candidate and leaves main intact", () 
     assert.equal(git("rev-parse", "main"), base);
   }, true));
 
+test("initial validation of the pinned nightly changes only its pending marker", () =>
+  repository(
+    ({ cwd, git, base, pinned }) => {
+      const candidate = createNightlyCandidate({ cwd, base, nightly: pinned });
+      assert.equal(candidate.status, "candidate");
+      assert.equal(git("diff", "--name-only", base, candidate.sha), ".github/fork-nightly.json");
+      assert.equal(git("rev-parse", "main"), base);
+    },
+    false,
+    true,
+  ));
+
 test("an upstream change previously kept out is included once it ships in a nightly", () =>
   repository(
     ({ cwd, git, base, nightly }) => {
