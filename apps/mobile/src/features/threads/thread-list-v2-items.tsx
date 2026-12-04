@@ -695,6 +695,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   readonly pendingTask: PendingNewTask;
   readonly selected?: boolean;
   readonly project: EnvironmentProject | null;
+  /** Projects whose icons the row tries, in order, when its own checkout has none. */
+  readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly pane?: "screen" | "sidebar";
@@ -792,6 +794,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               size={projectIconSize}
               projectTitle={props.project.title}
               workspaceRoot={props.project.workspaceRoot}
+              fallbackProjects={props.projectIconFallbacks ?? []}
             />
           </View>
         ) : null}
@@ -992,6 +995,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly snoozePresetMinute: string | undefined;
   readonly resolvedSnoozePresets: ReadonlyArray<SnoozePreset> | undefined;
   readonly project: EnvironmentProject | null;
+  /** Projects whose icons the row tries, in order, when its own checkout has none. */
+  readonly projectIconFallbacks: ReadonlyArray<EnvironmentProject> | undefined;
   readonly providers: ReadonlyArray<ThreadListProvider> | undefined;
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly environmentLabel: string | null;
@@ -1656,6 +1661,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ? primaryAction.swipeHint
       : primaryAction.swipeSnoozeHint;
 
+  const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
     title: thread.title,
@@ -1666,6 +1672,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle && "opacity-55",
     ),
     project: props.project,
+    projectIconFallbacks,
     branch: thread.branch,
     issues: thread.issues,
     pr,
@@ -1849,6 +1856,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 size={metrics.projectIconSize}
                 projectTitle={props.project.title}
                 workspaceRoot={props.project.workspaceRoot}
+                fallbackProjects={projectIconFallbacks}
               />
             </View>
           ) : null}
@@ -1995,6 +2003,7 @@ export interface ThreadRowItemContent {
         readonly title: string;
       })
     | null;
+  readonly projectIconFallbacks?: ComponentProps<typeof ProjectFavicon>["fallbackProjects"];
   readonly branch: string | null;
   readonly issues: ReadonlyArray<{ readonly displayKey: string }> | undefined;
   readonly pr: ThreadPrPresentation | null;
@@ -2049,6 +2058,7 @@ export function threadRowItemNode(
             size={metrics.projectIconSize}
             projectTitle={project.title}
             workspaceRoot={project.workspaceRoot}
+            fallbackProjects={content.projectIconFallbacks ?? []}
           />
         </View>
       ) : null;
