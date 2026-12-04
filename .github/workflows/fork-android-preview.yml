@@ -74,8 +74,11 @@ jobs:
             fork-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}-
             fork-android-${{ runner.os }}-
 
-      - name: Install Android tools
-        run: sdkmanager 'platform-tools' 'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;27.1.12297006
+          log-accepted-android-sdk-licenses: false
 
       - name: Choose an upgrade-safe version
         id: version
