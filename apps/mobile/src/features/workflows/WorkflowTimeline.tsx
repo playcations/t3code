@@ -20,7 +20,6 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { cn } from "../../lib/cn";
 
 type StepTone = "working" | "input" | "quiet" | "done" | "failed" | "ended";
@@ -307,7 +306,6 @@ export function WorkflowTimeline(props: {
   const { run } = node;
   const gt = useGT();
   const m = useMessages();
-  const locale = useFormattingLocale();
   const palette = usePalette();
   const asks = (beat: WorkflowBeat) =>
     beat.status === "running" && (beat.kind === "ask" || props.question(beat) !== null);
@@ -390,7 +388,7 @@ export function WorkflowTimeline(props: {
   };
   // The page has no ticking clock, so a step under way shows no time.
   const timeOf = (beat: WorkflowBeat) =>
-    beat.status === "running" ? null : workflowStepTime(beat.endMs - beat.startMs, m, locale);
+    beat.status === "running" ? null : workflowStepTime(beat.endMs - beat.startMs, m);
   const enters = (startMs: number) =>
     startMs > props.openedAtMs ? FadeIn.duration(180) : undefined;
 
@@ -449,7 +447,7 @@ export function WorkflowTimeline(props: {
             }
             aside={null}
             verb={null}
-            time={workflowStepTime(Math.max(0, row.endMs - row.startMs), m, locale)}
+            time={workflowStepTime(Math.max(0, row.endMs - row.startMs), m)}
             onPress={() => props.onOpenStep(names[0] ?? "")}
           />
         ),
@@ -489,7 +487,7 @@ export function WorkflowTimeline(props: {
               name={gt`${{ count: row.beats.length }} in parallel`}
               aside={null}
               verb={working ? gt`${{ count: running }} running` : null}
-              time={running > 0 ? null : workflowStepTime(endMs - startMs, m, locale)}
+              time={running > 0 ? null : workflowStepTime(endMs - startMs, m)}
             />
             <BranchOut palette={palette} />
             <View>

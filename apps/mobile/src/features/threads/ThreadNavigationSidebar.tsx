@@ -57,7 +57,6 @@ import {
 } from "../home/home-list-filter-menu";
 import {
   buildHomeProjectScopes,
-  homeProjectIconFallbacksByKey,
   resolveHomeProjectFilterScope,
   sortHomeProjectScopes,
 } from "../home/homeThreadList";
@@ -217,10 +216,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     key: scope.key,
     label: scope.title,
   }));
-  const projectIconFallbacksByKey = useMemo(
-    () => homeProjectIconFallbacksByKey(projectScopes),
-    [projectScopes],
-  );
   const projectTitleByProjectKey = useMemo(
     () =>
       new Map(
@@ -406,7 +401,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     activeNewTask,
     selectedThreadKey: selectedThreadKey ?? "",
     projectByKey,
-    projectIconFallbacksByKey,
     projectTitleByProjectKey,
     savedConnectionsById,
     listEnvironments,
@@ -444,7 +438,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 ) === selectedThreadKey)
             }
             project={projectByKey.get(pendingScopeKey) ?? null}
-            projectIconFallbacks={projectIconFallbacksByKey.get(pendingScopeKey)}
             environmentLabel={
               Object.keys(savedConnectionsById).length > 1
                 ? (savedConnectionsById[item.pendingTask.environmentId]?.environmentLabel ?? null)
@@ -487,7 +480,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             snoozeWakeLabelText={item.snoozeWakeLabelText}
             timeLabel={item.timeLabel}
             project={item.inProjectFolder ? null : (projectByKey.get(scopeKey) ?? null)}
-            projectIconFallbacks={projectIconFallbacksByKey.get(scopeKey)}
             providerInstance={resolveProviderInstance(thread)}
             providers={providersByEnvironmentId.get(thread.environmentId)}
             environmentLabel={

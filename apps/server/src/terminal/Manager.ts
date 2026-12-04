@@ -2575,8 +2575,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     }),
   });
 
-  // Runs for every output chunk; a span each would flood the trace file.
-  const queuePersist = Effect.fnUntraced(function* (
+  const queuePersist = Effect.fn("terminal.queuePersist")(function* (
     threadId: string,
     terminalId: string,
     history: BoundedTerminalHistory,
@@ -2853,8 +2852,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     },
   );
 
-  // Runs for every output burst; a span each would flood the trace file.
-  const drainProcessEvents = Effect.fnUntraced(function* (
+  const drainProcessEvents = Effect.fn("terminal.drainProcessEvents")(function* (
     session: TerminalSessionState,
     expectedPid: number,
   ) {
@@ -4224,11 +4222,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         firstInputs.get(process) ??
         (overlong || !watchedInputs.has(process) ? yield* watchRawInput(session, process) : true);
       if (overlong && raw !== true) {
-        // A split write's first chunk stays cancellable even when it happens to end a line.
-        const line =
-          /[\r\n]$/.test(input.data) && phase !== "start"
-            ? undefined
-            : { written: Deferred.makeUnsafe<boolean>(), cancel: Deferred.makeUnsafe<void>() };
+        const line = /[\r\n]$/.test(input.data)
+          ? undefined
+          : { written: Deferred.makeUnsafe<boolean>(), cancel: Deferred.makeUnsafe<void>() };
         if (line) {
           heldLines.set(process, line);
           hold.release = (written) => {

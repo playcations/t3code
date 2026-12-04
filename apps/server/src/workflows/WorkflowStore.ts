@@ -968,7 +968,6 @@ export const make = Effect.gen(function* () {
         `,
       );
     }),
-    // Progress is cached by watchers. Once a step write commits, its notification must go out.
     stepStarted: Effect.fn("WorkflowStore.stepStarted")(function* (runId, name, kind) {
       const at = yield* now;
       const rows = yield* sql<{ attempts: number | bigint }>`
@@ -978,11 +977,8 @@ export const make = Effect.gen(function* () {
         SET status = 'running', attempts = attempts + 1, detail = NULL, ended_at = NULL,
             started_at = excluded.started_at
         RETURNING attempts
-      `.pipe(
-        Effect.orDie,
-        Effect.tap(() => PubSub.publish(changes, runId)),
-        Effect.uninterruptible,
-      );
+      `.pipe(Effect.orDie);
+      yield* PubSub.publish(changes, runId);
       return Number(rows[0]?.attempts ?? 1);
     }),
     stepEnded: Effect.fn("WorkflowStore.stepEnded")(function* (runId, name, status, detail) {
@@ -1006,7 +1002,7 @@ export const make = Effect.gen(function* () {
               : Effect.void,
           ),
         ),
-      ).pipe(Effect.uninterruptible);
+      );
     }),
     waitOpened: Effect.fn("WorkflowStore.waitOpened")(function* (wait) {
       const at = yield* now;
@@ -1269,7 +1265,7 @@ export const make = Effect.gen(function* () {
             turn.turnId ?? null,
           ]),
         );
-        yield* sql
+        const closed = yield* sql
           .withTransaction(
             Effect.gen(function* () {
               const rows = yield* sql`
@@ -1300,11 +1296,8 @@ export const make = Effect.gen(function* () {
               return rows.length;
             }),
           )
-          .pipe(
-            Effect.orDie,
-            Effect.tap((closed) => (closed > 0 ? PubSub.publish(changes, runId) : Effect.void)),
-            Effect.uninterruptible,
-          );
+          .pipe(Effect.orDie);
+        if (closed > 0) yield* PubSub.publish(changes, runId);
       },
     ),
     cancelStopReady: Effect.fn("WorkflowStore.cancelStopReady")(function* (runId) {
@@ -1428,6 +1421,7 @@ export const make = Effect.gen(function* () {
     }),
     progress: Effect.fn("WorkflowStore.progress")(function* (runIds) {
       if (runIds.length === 0) return new Map<string, WorkflowRunProgress>();
+      // Bookkeeping steps (title, subject, tags, pool places) are not progress.
       const rows = yield* sql<{
         run_id: string;
         name: string;
@@ -1447,7 +1441,8 @@ export const make = Effect.gen(function* () {
             ) AS latest
           FROM workflow_steps
           WHERE run_id IN (SELECT value FROM json_each(${jsonText([...new Set(runIds)])}))
-            AND kind != 'queue'
+            AND name NOT LIKE 'title/%' AND name NOT LIKE 'subject/%'
+            AND name NOT LIKE 'tags/%' AND name NOT LIKE '@pool:%'
         ) WHERE latest = 1
       `.pipe(Effect.orDie);
       return new Map(

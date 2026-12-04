@@ -849,7 +849,7 @@ describe("chunked Markdown footnotes", () => {
     expect(splitMarkdown(small).footnotes).toBeUndefined();
 
     const unreferenced = [
-      "Intro paragraph with <https://example.com/[^unused]>.",
+      "Intro paragraph.",
       "",
       ...Array.from({ length: 40 }, (_, i) => `Paragraph ${i}. ${"Lorem ipsum. ".repeat(12)}`),
       "",

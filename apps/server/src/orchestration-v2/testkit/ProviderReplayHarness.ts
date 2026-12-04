@@ -458,7 +458,6 @@ export function layerWithRegistry<Error>(
         layerProviderEventIngestorProvided,
         layerStores,
         ProviderInstallationGate.layer,
-        ThreadCommandExecutor.layer,
       ),
     ),
   );

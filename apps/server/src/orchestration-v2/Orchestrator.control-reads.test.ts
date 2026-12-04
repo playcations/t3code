@@ -2868,7 +2868,7 @@ it.effect("a user message dispatched first stays run 1 when its lineage read is 
   }).pipe(Effect.provide(layerGatedLineageRead));
 });
 
-const checkQueueAndStopReads = (type: "thread.stop" | "run.interrupt") =>
+it.effect("queued-message commands read a long thread's history without walking all of it", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -3053,9 +3053,7 @@ const checkQueueAndStopReads = (type: "thread.stop" | "run.interrupt") =>
         });
       }
     }
-    const { runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
-    const activeRun = runs.at(-1)!;
-    const oldRun = runs[0]!;
+    const activeRun = (yield* projections.getThreadProjection(threadId)).runs.at(-1)!;
     // Stop needs a live provider turn to interrupt.
     yield* projections.apply({
       id: EventId.make("event:long-history-reads:active-turn"),
@@ -3077,19 +3075,11 @@ const checkQueueAndStopReads = (type: "thread.stop" | "run.interrupt") =>
     });
 
     const statements: Array<ReturnType<Statement.Statement<unknown>["compile"]>> = [];
-    const stopReads: typeof statements = [];
     const observe: Statement.Transformer = (statement) => {
       const compiled = statement.compile();
       // Row reads and the message-ordering pass; a MAX(ordinal) probe reads one index entry.
       if (/_(nodes|turn_items)\b/.test(compiled[0]) && /payload_json|GROUP BY/.test(compiled[0])) {
         statements.push(compiled);
-      }
-      if (
-        /^\s*SELECT payload_json\s+FROM orchestration_v2_projection_(runs|messages)\b/.test(
-          compiled[0],
-        )
-      ) {
-        stopReads.push(compiled);
       }
       return Effect.succeed(statement);
     };
@@ -3100,7 +3090,8 @@ const checkQueueAndStopReads = (type: "thread.stop" | "run.interrupt") =>
         for (const { detail } of plan) {
           // A history-sized read: an ordering pass over every message item for a narrowed
           // message read, or a node/turn-item row search bounded by nothing but the thread.
-          // Walking only a covering index's ids reads no payloads.
+          // Walking only a covering index's ids reads no payloads. Stop still loads every
+          // message, so its ordering pass is no larger than that read.
           if (
             (detail.includes("TEMP B-TREE FOR GROUP BY") && query.includes("json_each")) ||
             (/^SEARCH .*(node|turn_item).* \(thread_id=\?\)$/.test(detail) &&
@@ -3160,29 +3151,15 @@ const checkQueueAndStopReads = (type: "thread.stop" | "run.interrupt") =>
       }),
     );
     walks.push(...(yield* historyWalks("queued-run.cancel")));
-    stopReads.length = 0;
-    const commandId = CommandId.make(`${type}:long-history-reads`);
-    const result = yield* observed(
-      orchestrator.dispatch(
-        type === "thread.stop"
-          ? { type, commandId, threadId }
-          : { type, commandId, threadId, runId: activeRun.id, holdQueue: true },
-      ),
+    yield* observed(
+      orchestrator.dispatch({
+        type: "run.interrupt",
+        commandId: CommandId.make("interrupt:long-history-reads"),
+        threadId,
+        runId: activeRun.id,
+      }),
     );
-    assert.isTrue(
-      result.storedEvents.some(
-        ({ event }) =>
-          event.type === "turn-item.updated" && event.payload.type === "run_interrupt_request",
-      ),
-    );
-    for (const [query, params] of stopReads) {
-      const rows = yield* sql.unsafe<{ payload_json: string }>(query, params);
-      for (const row of rows) {
-        const payload = JSON.parse(row.payload_json);
-        assert.notInclude([oldRun.id, oldRun.userMessageId], payload.id, type);
-      }
-    }
-    walks.push(...(yield* historyWalks(type)));
+    walks.push(...(yield* historyWalks("run.interrupt")));
 
     const after = yield* projections.getThreadProjection(threadId);
     assert.deepEqual(
@@ -3201,11 +3178,7 @@ const checkQueueAndStopReads = (type: "thread.stop" | "run.interrupt") =>
       [providerThreadId],
     );
     assert.deepEqual(walks, [], walks.join("\n"));
-  }).pipe(Effect.provide(layerTest));
-
-it.effect.each(["thread.stop", "run.interrupt"] as const)(
-  "queue commands and %s do not walk a long thread's history",
-  checkQueueAndStopReads,
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("a running provider-turn update reads only the thread's queued and running runs", () =>

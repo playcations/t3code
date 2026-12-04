@@ -1032,7 +1032,7 @@ function TerminalSessionViewport({
         };
         return writeInput(
           data,
-          async (chunk, framing, cancelled) => {
+          async (chunk, framing) => {
             if (terminalRef.current !== terminal) return "not-dispatched";
             const currentSession = appAtomRegistry.get(terminalSessionAtom);
             if (
@@ -1051,11 +1051,7 @@ function TerminalSessionViewport({
             if (result._tag === "Success") return true;
             const error = squashAtomCommandFailure(result);
             if (isTerminalProcessChanged(error)) return "not-dispatched";
-            if (
-              terminalRef.current === terminal &&
-              !isAtomCommandInterrupted(result) &&
-              !cancelled?.()
-            ) {
+            if (terminalRef.current === terminal && !isAtomCommandInterrupted(result)) {
               report(thrownErrorMessage(error, m) ?? fallbackError);
             }
             return false;

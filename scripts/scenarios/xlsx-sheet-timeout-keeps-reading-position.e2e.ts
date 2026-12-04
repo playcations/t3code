@@ -26,7 +26,7 @@ async function workbook() {
 }
 
 test(
-  "A failed sheet switch keeps the original worksheet scroll position and selection",
+  "A failed sheet switch keeps the original worksheet scroll position",
   WEB,
   async ({ t3, app, browser, screen }) => {
     await t3.project("demo", { "budget.xlsx": await workbook() });
@@ -37,12 +37,8 @@ test(
     await screen.getByRole("option", "budget.xlsx", { exact: false }).tap();
     const grid = screen.getByRole("grid", "Overview");
     await grid.waitFor({ timeout: 120_000 });
-    await grid.tap();
-    await browser.keyboard.press("Control+ArrowDown");
-    await browser.keyboard.press("Control+ArrowRight");
-    await browser.keyboard.press("Shift+ArrowUp");
-    await browser.keyboard.press("Shift+ArrowLeft");
-    await expect(grid).toHaveAttribute("aria-activedescendant", "office-cell-198-2");
+    await grid.hover();
+    await browser.mouse.wheel(300, 2500);
     const scrollTop = () =>
       browser.evaluate(
         () => document.querySelector('[role="grid"][aria-label="Overview"]')?.scrollTop ?? 0,
@@ -51,11 +47,8 @@ test(
       browser.evaluate(
         () => document.querySelector('[role="grid"][aria-label="Overview"]')?.scrollLeft ?? 0,
       );
-    const selectedLeft = await scrollLeft();
-    await grid.hover();
-    await browser.mouse.wheel(300, 2500);
     await expect.poll(scrollTop).toBeGreaterThan(1000);
-    await expect.poll(scrollLeft).toBeGreaterThan(selectedLeft);
+    await expect.poll(scrollLeft).toBeGreaterThan(0);
     const before = { left: await scrollLeft(), top: await scrollTop() };
 
     await browser.evaluate(() => {
@@ -95,12 +88,5 @@ test(
     await app.screenshot("overview-after-sheet-timeout");
     await expect.poll(scrollTop).toBeGreaterThan(1000);
     expect({ left: await scrollLeft(), top: await scrollTop() }).toEqual(before);
-    await expect(grid).toHaveAttribute("aria-activedescendant", "office-cell-198-2");
-
-    await screen.getByRole("tab", "Forecast").tap();
-    await expect(screen.getByRole("grid", "Forecast")).toHaveAttribute(
-      "aria-activedescendant",
-      "office-cell-0-0",
-    );
   },
 );

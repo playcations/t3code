@@ -47,7 +47,6 @@ type Opened = {
   tabs: readonly SheetTab[];
   layout: SheetLayout;
   target?: CellAddr | undefined;
-  selection?: Selection | undefined;
 };
 export default function Spreadsheet(props: {
   bytes: ArrayBuffer;
@@ -60,7 +59,6 @@ export default function Spreadsheet(props: {
   const [preview, setPreview] = useState<{ opened: Opened; error?: string | undefined }>();
   const picking = useRef<AbortController | null>(null);
   const sheetView = useRef<HTMLDivElement>(null);
-  const selectedRef = useRef<{ sheet: number; selection: Selection }>(undefined);
   // A sheet switch that stopped the worker reopens the workbook in a new one, on the sheet to show.
   const [restart, setRestart] = useState<{
     source: ArrayBuffer;
@@ -106,14 +104,11 @@ export default function Spreadsheet(props: {
           }
         }
         if (controller.signal.aborted) return;
-        // A reopened workbook keeps the sheet still on screen where the reader has scrolled and selected it.
+        // A reopened workbook keeps the sheet still on screen where the reader has scrolled it.
         const root = sheetView.current;
-        const sheet = opened.layout.info.activeSheet;
-        if (resume && !opened.target && root?.dataset.sheet === `${sheet}`)
+        if (resume && !opened.target && root?.dataset.sheet === `${opened.layout.info.activeSheet}`)
           opened = {
             ...opened,
-            selection:
-              selectedRef.current?.sheet === sheet ? selectedRef.current.selection : undefined,
             layout: {
               ...opened.layout,
               info: {
@@ -160,8 +155,7 @@ export default function Spreadsheet(props: {
     void opened.engine
       .call("show", { sheet }, { signal: controller.signal })
       .then((layout) => {
-        if (!controller.signal.aborted)
-          setPreview({ opened: { ...opened, layout, target, selection: undefined } });
+        if (!controller.signal.aborted) setPreview({ opened: { ...opened, layout, target } });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
@@ -182,8 +176,6 @@ export default function Spreadsheet(props: {
         engine={opened.engine}
         layout={opened.layout}
         initialCell={opened.target}
-        initialSelection={opened.selection}
-        selectedRef={selectedRef}
         onNavigate={(name, cell) => {
           const tab = opened.tabs.find((tab) => tab.name.toLowerCase() === name.toLowerCase());
           if (tab) show(tab.index, cell);
@@ -245,12 +237,9 @@ function SpreadsheetGrid(props: {
   engine: Client;
   layout: SheetLayout;
   initialCell: CellAddr | undefined;
-  initialSelection: Selection | undefined;
-  selectedRef: RefObject<{ sheet: number; selection: Selection } | undefined>;
   onNavigate: (sheet: string, cell: CellAddr) => void;
 }) {
-  const { onNavigate, layout, engine, initialCell, initialSelection, selectedRef, scroller } =
-    props;
+  const { onNavigate, layout, engine, initialCell, scroller } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
   const columnHeaderBand = useRef<HTMLDivElement>(null);
@@ -280,7 +269,7 @@ function SpreadsheetGrid(props: {
     const sheet = info.activeSheet;
     const frozen = { rows: info.frozenRows, cols: info.frozenCols };
     const headers = { width: 44, height: headerHeight };
-    let selection: Selection = initialSelection ?? selectionAt(initialCell ?? { row: 0, col: 0 });
+    let selection: Selection = selectionAt(initialCell ?? { row: 0, col: 0 });
     let painted: Painted | undefined;
     let grid: ReturnType<typeof shiftGrid> | undefined;
     let raf = 0;
@@ -461,7 +450,6 @@ function SpreadsheetGrid(props: {
       }
     };
     const read = () => {
-      selectedRef.current = { sheet, selection };
       const focus = selection.focus;
       setActive(focus);
       readController?.abort();
@@ -802,7 +790,7 @@ function SpreadsheetGrid(props: {
       root.removeEventListener("lostpointercapture", cancel);
       root.removeEventListener("pointerleave", leave);
     };
-  }, [engine, layout, initialCell, initialSelection, selectedRef, scroller]);
+  }, [engine, layout, initialCell, scroller]);
   return (
     <div className="relative flex min-h-0 flex-1">
       <div
