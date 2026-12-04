@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "nightly": {
+    "repository": "pingdotgg/t3code",
+    "tag": "v0.1.14-nightly.20261204.5719",
+    "commit": "527abfe31e4678185f3347fda6a3d657586cc68f",
+    "url": "https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261204.5719"
+  },
+  "pendingValidation": true
+}

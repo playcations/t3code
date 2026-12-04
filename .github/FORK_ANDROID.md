@@ -1,0 +1,13 @@
+# Fork Android releases
+
+Push to this fork's `main` or use **Fork Android Preview → Run workflow** to build an APK. The same workflow checks for a new upstream nightly daily at 11:17 UTC.
+
+Builds follow the newest **published nightly release** in `pingdotgg/t3code`, selected by publication time. They do not follow unreleased `upstream/main` commits. `.github/fork-nightly.json` records the exact nightly tag and source commit.
+
+The workflow reapplies the fork's tree changes relative to that recorded nightly onto the new release. It validates and builds a temporary candidate, publishes the verified APK, then fast-forwards `main` only if nobody changed it during the build. It never force-pushes `main`. Ordinary pushes and scheduled syncs share a concurrency group.
+
+Conflicts and failed syncs leave the current main and release intact and open or update one **Upstream nightly sync needs attention** issue. The issue closes after a successful sync. Failed candidate branches remain for diagnosis; successful ones are removed.
+
+For manual conflict resolution, reconstruct the fork patch from the recorded nightly and apply it to the selected nightly. Do not merge raw upstream main or infer the patch base from Git ancestry: history preserves older unreleased commits, while the built tree follows the recorded nightly.
+
+The Preview signing key, Firebase client file, and public app connection settings are Actions secrets. The FCM sender service account stays outside CI. The signing fingerprint and initial upgrade-version floor are repository variables. Existing fork APKs can upgrade without uninstalling; Expo automatic updates remain disabled.

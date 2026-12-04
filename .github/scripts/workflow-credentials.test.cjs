@@ -66,7 +66,7 @@ test("fork Android signing runs only on the fork's main and publishes without bu
   );
   assert.match(build, /^ {6}contents: read$/m);
   assert.doesNotMatch(publish, /secrets\.|actions\/checkout|setup-ci-deps|gradlew/);
-  assert.match(publish, /^ {4}needs: build$/m);
+  assert.match(publish, /^ {4}needs: \[prepare, build\]$/m);
   assert.match(publish, /sha256sum --check SHA256SUMS\.txt/);
   assert.doesNotMatch(workflow, /FCM_SERVICE_ACCOUNT|FIREBASE_SERVICE_ACCOUNT/);
 });

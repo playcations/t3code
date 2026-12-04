@@ -4,6 +4,8 @@ run-name: Android Preview from ${{ github.sha }}
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 11 * * *"
   workflow_dispatch:
 
 permissions:
@@ -14,9 +16,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Select published nightly and prepare fork
+    if: github.repository == 'playcations/t3code' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      ready: ${{ steps.prepare.outputs.ready }}
+      status: ${{ steps.prepare.outputs.status }}
+      is_sync: ${{ steps.prepare.outputs.is_sync }}
+      sha: ${{ steps.prepare.outputs.sha }}
+      base: ${{ steps.prepare.outputs.base }}
+      branch: ${{ steps.prepare.outputs.branch }}
+      nightly_tag: ${{ steps.prepare.outputs.nightly_tag }}
+      nightly_sha: ${{ steps.prepare.outputs.nightly_sha }}
+      conflicts: ${{ steps.prepare.outputs.conflicts }}
+    steps:
+      - name: Checkout current fork main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Prepare nightly candidate
+        id: prepare
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            try {
+              const { prepareNightly } = require('./.github/scripts/fork-nightly-sync.cjs');
+              const result = await prepareNightly({ github, context, core });
+              if (result.status === 'conflict') core.setFailed('The fork changes conflict with the published nightly. Main is unchanged.');
+            } catch (error) {
+              core.setOutput('status', 'error');
+              core.setFailed(error.message);
+            }
+
   build:
     name: Build signed ARM64 APK
-    if: github.repository == 'playcations/t3code' && github.ref == 'refs/heads/main'
+    needs: prepare
+    if: github.repository == 'playcations/t3code' && github.ref == 'refs/heads/main' && needs.prepare.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -40,6 +81,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
 
       - name: Drop checkout credentials
         uses: ./.github/actions/drop-checkout-credentials
@@ -61,6 +105,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+
+      - name: Validate fork changes against the nightly
+        env:
+          NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
+        run: vp run check:changed "$NIGHTLY_SHA" --concurrency 2
 
       - name: Restore Android caches
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -135,7 +184,7 @@ jobs:
       - name: Verify and package APK
         env:
           EXPECTED_CERTIFICATE: ${{ vars.FORK_ANDROID_SIGNING_SHA256 }}
-          BUILT_SHA: ${{ github.sha }}
+          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
         run: |
           python3 - <<'PY'
           import hashlib,json,os,pathlib,re,shutil,subprocess,zipfile
@@ -172,6 +221,9 @@ jobs:
           shutil.copy2(source,apk)
           with apk.open('rb') as stream:checksum=hashlib.file_digest(stream,'sha256').hexdigest()
           metadata={'version':attrs['versionName'],'versionCode':int(attrs['versionCode']),'package':attrs['name'],'source':os.environ['BUILT_SHA'],'sha256':checksum,'sizeBytes':apk.stat().st_size,'signingCertificateSha256':fingerprint,'abi':['arm64-v8a'],'expoUpdatesEnabled':False,'firebaseConfigurationPresent':True}
+          state=json.loads(pathlib.Path('.github/fork-nightly.json').read_text())
+          assert state['pendingValidation'] is False
+          metadata['upstreamNightly']=state['nightly']
           (output/'build-info.json').write_text(json.dumps(metadata,indent=2)+'\n')
           (output/'SHA256SUMS.txt').write_text(f'{checksum}  {apk.name}\n')
           PY
@@ -194,12 +246,16 @@ jobs:
 
   publish:
     name: Publish APK prerelease
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
       actions: read
+    outputs:
+      published: ${{ steps.release.outputs.published }}
+      promoted: ${{ steps.promote.outputs.promoted }}
+      release_url: ${{ steps.release.outputs.release_url }}
     steps:
       - name: Download verified build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -207,11 +263,30 @@ jobs:
           name: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
           path: release
 
+      - name: Check main has not moved
+        id: current
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          IS_SYNC: ${{ needs.prepare.outputs.is_sync }}
+        with:
+          script: |
+            const { BUILT_SHA, BASE_SHA, IS_SYNC } = process.env;
+            if (![BUILT_SHA, BASE_SHA].every(sha => /^[a-f0-9]{40}$/.test(sha))) throw new Error('Invalid build provenance');
+            const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
+            const expected = IS_SYNC === 'true' ? BASE_SHA : BUILT_SHA;
+            const ready = main.object.sha === expected || main.object.sha === BUILT_SHA;
+            core.setOutput('ready', String(ready));
+            if (!ready) core.warning('Main changed during the build. Skipping this candidate; a later run will retry.');
+
       - name: Publish immutable prerelease
+        id: release
+        if: steps.current.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          BUILT_SHA: ${{ github.sha }}
+          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
           VERSION: ${{ needs.build.outputs.version }}
           TAG: ${{ needs.build.outputs.tag }}
           APK: ${{ needs.build.outputs.apk }}
@@ -223,7 +298,8 @@ jobs:
           metadata=json.loads(pathlib.Path('build-info.json').read_text())
           assert metadata['source']==os.environ['BUILT_SHA']
           assert metadata['version']==os.environ['VERSION']
-          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}` after a push to this fork's main branch.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nThe project grouping, inbox sections, Mark unread, and notification diagnostics changes are included. Firebase push delivery still requires a matching sender.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
+          nightly=metadata['upstreamNightly']
+          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}`.\n\nUpstream nightly: [{nightly['tag']}]({nightly['url']}), source `{nightly['commit']}`. The fork's changes are applied on top of that published nightly.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nEnable project folders and optional inbox sections in **Settings → Labs → Not-so-boring sidebar**. Mark unread and notification diagnostics are included. Firebase push delivery still requires a matching sender.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
           PY
           if gh release view "$TAG" --json targetCommitish > existing.json 2>/dev/null; then
             test "$(jq -r .targetCommitish existing.json)" = "$BUILT_SHA"
@@ -237,3 +313,100 @@ jobs:
             echo "[Download APK](https://github.com/$GH_REPO/releases/download/$TAG/$APK)"
             echo "[Release](https://github.com/$GH_REPO/releases/tag/$TAG)"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo 'published=true' >> "$GITHUB_OUTPUT"
+          echo "release_url=https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Promote validated nightly
+        id: promote
+        if: steps.release.outputs.published == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          IS_SYNC: ${{ needs.prepare.outputs.is_sync }}
+          SYNC_BRANCH: ${{ needs.prepare.outputs.branch }}
+        with:
+          script: |
+            const { BUILT_SHA, BASE_SHA, IS_SYNC, SYNC_BRANCH } = process.env;
+            if (IS_SYNC !== 'true') return;
+            if (![BUILT_SHA, BASE_SHA].every(sha => /^[a-f0-9]{40}$/.test(sha))) throw new Error('Invalid candidate provenance');
+            const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
+            if (main.object.sha !== BASE_SHA && main.object.sha !== BUILT_SHA) {
+              core.warning('The APK is published, but main changed during upload. Main was preserved; the next sync will retry.');
+              core.setOutput('promoted', 'false');
+              return;
+            }
+            if (main.object.sha !== BUILT_SHA) await github.rest.git.updateRef({ ...context.repo, ref: 'heads/main', sha: BUILT_SHA, force: false });
+            core.setOutput('promoted', 'true');
+            const owned = `automation/nightly-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
+            if (SYNC_BRANCH === owned) {
+              try { await github.rest.git.deleteRef({ ...context.repo, ref: `heads/${owned}` }); }
+              catch (error) { if (error.status !== 404) core.warning('Main is current; the temporary branch could not be removed.'); }
+            }
+
+  report:
+    name: Report nightly sync result
+    needs: [prepare, build, publish]
+    if: always() && !cancelled() && github.repository == 'playcations/t3code' && (needs.prepare.result == 'failure' || needs.prepare.outputs.is_sync == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Update sync tracking issue
+        id: report
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          SYNC_STATUS: ${{ needs.prepare.outputs.status }}
+          NIGHTLY_TAG: ${{ needs.prepare.outputs.nightly_tag }}
+          NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
+          SYNC_BRANCH: ${{ needs.prepare.outputs.branch }}
+          CONFLICTS: ${{ needs.prepare.outputs.conflicts }}
+          PUBLISHED: ${{ needs.publish.outputs.published }}
+          PROMOTED: ${{ needs.publish.outputs.promoted }}
+          RELEASE_URL: ${{ needs.publish.outputs.release_url }}
+        with:
+          script: |
+            const env = process.env;
+            const failed = [env.PREPARE_RESULT, env.BUILD_RESULT, env.PUBLISH_RESULT].includes('failure');
+            const complete = env.SYNC_STATUS === 'no-change' || (env.PUBLISHED === 'true' && env.PROMOTED === 'true');
+            if (!failed && !complete) return;
+            const title = 'Upstream nightly sync needs attention';
+            const label = 'nightly-sync';
+            const { data: issues } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: label, per_page: 100 });
+            const issue = issues.find(item => !item.pull_request && item.title === title);
+            if (complete) {
+              if (issue) {
+                await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number, body: `Nightly sync recovered. ${env.RELEASE_URL || 'The latest published nightly is already current.'}` });
+                await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: 'closed' });
+              }
+              return;
+            }
+            try { await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd73a4a', description: 'Automatic published-nightly sync requires attention' }); }
+            catch (error) { if (error.status !== 422) throw error; }
+            const conflicts = JSON.parse(env.CONFLICTS || '[]');
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              '<!-- fork-nightly-sync -->',
+              `The automatic update to **${env.NIGHTLY_TAG || 'the latest published nightly'}** did not complete.`,
+              '',
+              `Nightly source: \`${env.NIGHTLY_SHA || 'not resolved'}\`. Fork base: \`${env.BASE_SHA || 'not resolved'}\`.`,
+              `Candidate: \`${env.BUILT_SHA || 'not created'}\`.`,
+              `Prepare: ${env.PREPARE_RESULT}; build: ${env.BUILD_RESULT}; publish: ${env.PUBLISH_RESULT}.`,
+              '',
+              conflicts.length ? `Conflicting files:\n${conflicts.map(file => `- \`${file.replaceAll('`', '\\`')}\``).join('\n')}` : 'See the workflow logs for the failed check.',
+              '',
+              `[Workflow run](${run})`,
+              env.SYNC_BRANCH ? `[Candidate branch](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/tree/${env.SYNC_BRANCH})` : '',
+              '',
+              'Resolve the fork patch against the published nightly using .github/fork-nightly.json as the patch base. Do not merge unreleased upstream main commits. The current working branch and release are kept when preparation or validation fails.',
+            ].filter(Boolean).join('\n');
+            if (issue) {
+              if (issue.body !== body) await github.rest.issues.update({ ...context.repo, issue_number: issue.number, body });
+            } else await github.rest.issues.create({ ...context.repo, title, body, labels: [label], assignees: [context.repo.owner] });

@@ -1,0 +1,292 @@
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { test } = require("node:test");
+const { createNightlyCandidate, prepareNightly, sameNightly } = require("./fork-nightly-sync.cjs");
+
+async function repository(
+  run,
+  conflict = false,
+  pendingValidation = false,
+  releaseUnreleased = false,
+) {
+  const cwd = mkdtempSync(join(tmpdir(), "fork-nightly-test-"));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const write = (file, content) => writeFileSync(join(cwd, file), content);
+  const commit = (message) => {
+    git("add", ".");
+    git("commit", "--quiet", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  try {
+    git("init", "--quiet", "--initial-branch=main");
+    git("config", "user.name", "test");
+    git("config", "user.email", "test@example.com");
+    write("upstream.txt", "published\n");
+    write("shared.txt", "base\n");
+    const released = commit("published nightly");
+    write("unreleased.txt", "must not ship\n");
+    const unreleased = commit("unreleased upstream work");
+    git("rm", "unreleased.txt");
+    write("fork.txt", "personal feature\n");
+    if (conflict) write("shared.txt", "fork change\n");
+    mkdirSync(join(cwd, ".github"));
+    const pinned = {
+      repository: "pingdotgg/t3code",
+      tag: "v0.1.0-nightly.20260101.1",
+      commit: released,
+      url: "https://github.com/pingdotgg/t3code/releases/tag/v0.1.0-nightly.20260101.1",
+    };
+    write(
+      ".github/fork-nightly.json",
+      JSON.stringify({ schemaVersion: 1, nightly: pinned, pendingValidation }),
+    );
+    const base = commit("align released tree and add fork feature");
+    git("checkout", "--quiet", "--detach", releaseUnreleased ? unreleased : released);
+    write("upstream.txt", "next published nightly\n");
+    if (conflict) write("shared.txt", "upstream change\n");
+    const next = commit("new published nightly");
+    git("checkout", "--quiet", "main");
+    const nightly = { ...pinned, tag: "v0.1.0-nightly.20260102.2", commit: next };
+    return await run({ cwd, git, base, released, unreleased, pinned, nightly });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+test("nightly candidates preserve fork changes and history while excluding unreleased upstream files", () =>
+  repository(({ cwd, git, base, unreleased, nightly }) => {
+    const candidate = createNightlyCandidate({ cwd, base, nightly });
+    assert.equal(candidate.status, "candidate");
+    assert.equal(git("show", `${candidate.sha}:fork.txt`), "personal feature");
+    assert.equal(git("show", `${candidate.sha}:upstream.txt`), "next published nightly");
+    assert.equal(git("ls-tree", candidate.sha, "unreleased.txt"), "");
+    git("merge-base", "--is-ancestor", base, candidate.sha);
+    git("merge-base", "--is-ancestor", unreleased, candidate.sha);
+    assert.equal(git("rev-parse", "main"), base);
+    const state = JSON.parse(git("show", `${candidate.sha}:.github/fork-nightly.json`));
+    assert.deepEqual(state.nightly, nightly);
+    assert.equal(state.pendingValidation, false);
+    git("update-ref", "refs/heads/main", candidate.sha, base);
+    assert.equal(git("rev-parse", "main"), candidate.sha);
+  }));
+
+test("a conflicting fork patch creates no candidate and leaves main intact", () =>
+  repository(({ cwd, git, base, nightly }) => {
+    const result = createNightlyCandidate({ cwd, base, nightly });
+    assert.equal(result.status, "conflict");
+    assert.deepEqual(result.conflicts, ["shared.txt"]);
+    assert.equal(result.sha, undefined);
+    assert.equal(git("rev-parse", "main"), base);
+  }, true));
+
+test("an upstream change previously kept out is included once it ships in a nightly", () =>
+  repository(
+    ({ cwd, git, base, nightly }) => {
+      const candidate = createNightlyCandidate({ cwd, base, nightly });
+      assert.equal(candidate.status, "candidate");
+      assert.equal(git("show", `${candidate.sha}:unreleased.txt`), "must not ship");
+      assert.equal(git("show", `${candidate.sha}:fork.txt`), "personal feature");
+    },
+    false,
+    false,
+    true,
+  ));
+
+test("scheduled checks skip an already current nightly while direct pushes still build", async () => {
+  for (const eventName of ["schedule", "push", "workflow_dispatch"]) {
+    await repository(async ({ cwd, base, pinned }) => {
+      const outputs = {};
+      const result = await prepareNightly({
+        cwd,
+        context: { repo: { owner: "playcations", repo: "t3code" }, eventName, sha: base },
+        core: {
+          info() {},
+          setOutput: (key, value) => {
+            outputs[key] = value;
+          },
+        },
+        github: {
+          graphql: async () => ({
+            repository: {
+              releases: {
+                nodes: [
+                  { tagName: pinned.tag, isDraft: false, publishedAt: "2026-01-01T00:00:00Z" },
+                ],
+                pageInfo: { hasNextPage: false },
+              },
+            },
+          }),
+          rest: { repos: { getCommit: async () => ({ data: { sha: pinned.commit } }) } },
+        },
+      });
+      assert.equal(result.status, eventName === "schedule" ? "no-change" : "direct");
+      assert.equal(outputs.ready, String(eventName !== "schedule"));
+      assert.equal(outputs.nightly_sha, pinned.commit);
+    });
+  }
+});
+
+test("superseded pushes and other repositories cannot start a nightly candidate", async () => {
+  await repository(async ({ cwd, base }) => {
+    const common = {
+      cwd,
+      github: {},
+      core: { setOutput() {} },
+      context: {
+        repo: { owner: "playcations", repo: "t3code" },
+        eventName: "push",
+        sha: "a".repeat(40),
+      },
+    };
+    assert.equal((await prepareNightly(common)).status, "superseded");
+    await assert.rejects(
+      prepareNightly({
+        ...common,
+        context: { ...common.context, sha: base, repo: { owner: "pingdotgg", repo: "t3code" } },
+      }),
+      /personal fork/,
+    );
+  });
+  assert.equal(sameNightly({ tag: "a", commit: "b" }, { tag: "a", commit: "b" }), true);
+  assert.equal(sameNightly({ tag: "a", commit: "b" }, { tag: "new", commit: "b" }), false);
+});
+
+const workflow = readFileSync(join(__dirname, "../workflows/fork-android-preview.yml"), "utf8");
+function script(id) {
+  const marker = `        id: ${id}\n`;
+  const body = workflow.slice(workflow.indexOf(marker));
+  assert.ok(body.startsWith(marker));
+  const source = body
+    .split(/^ {10}script: \|\n/m)[1]
+    .split(/^ {0,11}\S/m)[0]
+    .replace(/^ {12}/gm, "");
+  return new (Object.getPrototypeOf(async () => {}).constructor)(
+    "github",
+    "context",
+    "core",
+    "process",
+    source,
+  );
+}
+
+test("publication and promotion preserve a main branch advanced during the build", async () => {
+  const base = "a".repeat(40),
+    built = "b".repeat(40),
+    newer = "c".repeat(40);
+  for (const current of [base, built, newer]) {
+    const writes = [],
+      deleted = [],
+      outputs = {};
+    const github = {
+      rest: {
+        git: {
+          getRef: async () => ({ data: { object: { sha: current } } }),
+          updateRef: async (input) => {
+            writes.push(input);
+          },
+          deleteRef: async (input) => {
+            deleted.push(input.ref);
+          },
+        },
+      },
+    };
+    const context = { repo: { owner: "playcations", repo: "t3code" }, runId: 123 };
+    const core = {
+      warning() {},
+      setOutput: (key, value) => {
+        outputs[key] = value;
+      },
+    };
+    const process = {
+      env: {
+        BUILT_SHA: built,
+        BASE_SHA: base,
+        IS_SYNC: "true",
+        SYNC_BRANCH: "automation/nightly-123-1",
+        GITHUB_RUN_ATTEMPT: "1",
+      },
+    };
+    await script("current")(github, context, core, process);
+    assert.equal(outputs.ready, String(current !== newer));
+    await script("promote")(github, context, core, process);
+    assert.equal(outputs.promoted, String(current !== newer));
+    assert.equal(writes.length, Number(current === base));
+    if (writes.length)
+      assert.deepEqual(writes[0], { ...context.repo, ref: "heads/main", sha: built, force: false });
+    assert.equal(deleted.length, Number(current !== newer));
+  }
+});
+
+test("nightly failures update one tracking issue and recovery closes it", async () => {
+  for (const existing of [
+    undefined,
+    { number: 7, title: "Upstream nightly sync needs attention", body: "old report" },
+  ]) {
+    const created = [],
+      updated = [],
+      comments = [];
+    const github = {
+      rest: {
+        issues: {
+          listForRepo: async () => ({ data: existing ? [existing] : [] }),
+          createLabel: async () => {},
+          create: async (input) => {
+            created.push(input);
+          },
+          update: async (input) => {
+            updated.push(input);
+          },
+          createComment: async (input) => {
+            comments.push(input);
+          },
+        },
+      },
+    };
+    const context = {
+      repo: { owner: "playcations", repo: "t3code" },
+      serverUrl: "https://github.com",
+      runId: 123,
+    };
+    const env = {
+      PREPARE_RESULT: "failure",
+      BUILD_RESULT: "skipped",
+      PUBLISH_RESULT: "skipped",
+      SYNC_STATUS: "conflict",
+      NIGHTLY_TAG: "v0.1.0-nightly.20260101.1",
+      NIGHTLY_SHA: "a".repeat(40),
+      BASE_SHA: "b".repeat(40),
+      CONFLICTS: JSON.stringify(["apps/mobile/thread.tsx"]),
+      PRIVATE_CREDENTIAL: "must-stay-private",
+    };
+    await script("report")(github, context, {}, { env });
+    assert.equal(created.length, Number(!existing));
+    assert.equal(updated.length, Number(Boolean(existing)));
+    const body = (created[0] ?? updated[0]).body;
+    assert.ok(body.includes(env.NIGHTLY_TAG) && body.includes("apps/mobile/thread.tsx"));
+    assert.ok(!body.includes(env.PRIVATE_CREDENTIAL));
+    if (existing) {
+      await script("report")(
+        github,
+        context,
+        {},
+        {
+          env: {
+            ...env,
+            PREPARE_RESULT: "success",
+            BUILD_RESULT: "success",
+            PUBLISH_RESULT: "success",
+            PUBLISHED: "true",
+            PROMOTED: "true",
+            RELEASE_URL: "https://github.com/playcations/t3code/releases/tag/test",
+          },
+        },
+      );
+      assert.equal(comments.length, 1);
+      assert.equal(updated.at(-1).state, "closed");
+    }
+  }
+});
