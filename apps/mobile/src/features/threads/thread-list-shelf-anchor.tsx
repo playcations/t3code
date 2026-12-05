@@ -29,11 +29,15 @@ function isShelfHeaderItem(item: { readonly type: string }): boolean {
   );
 }
 
-/** Places a single anchor spacer right before the first shelf header so shelves sit at the bottom when content is short. */
+/** Anchors the bottom shelves; a Working section above project folders stays with the inbox. */
 export function insertThreadListShelfSpacer<T extends { readonly type: string }>(
   items: ReadonlyArray<T>,
 ): ReadonlyArray<T | ThreadListV2ShelfSpacerItem> {
-  const firstShelfIndex = items.findIndex(isShelfHeaderItem);
+  const firstProjectIndex = items.findIndex((item) => item.type === "v2-project-header");
+  const firstShelfIndex = items.findIndex(
+    (item, index) =>
+      isShelfHeaderItem(item) && (item.type !== "v2-working-shelf" || firstProjectIndex < index),
+  );
   if (firstShelfIndex < 0) return items;
   return [...items.slice(0, firstShelfIndex), SHELF_SPACER_ITEM, ...items.slice(firstShelfIndex)];
 }
