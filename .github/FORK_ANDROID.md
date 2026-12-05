@@ -8,6 +8,8 @@ The fork owns `.github`: its CI configuration is retained during synchronization
 
 The workflow reapplies the fork's tree changes relative to that recorded nightly onto the new release. It validates and builds a temporary candidate, publishes the verified APK, then fast-forwards `main` only if nobody changed it during the build. It never force-pushes `main`. Ordinary pushes and scheduled syncs share a concurrency group.
 
+Translation catalogs merge by message hash so independent source and translation changes do not conflict just because generated lines moved. Competing edits to the same message still stop the sync. Application code conflicts require manual adaptation; CI never chooses one side and silently drops fork features.
+
 Conflicts and validation or build failures leave the current main and release intact and open or update one **Upstream nightly sync needs attention** issue. The issue closes after a successful sync. Failed candidate branches remain for diagnosis; successful ones are removed.
 
 For manual conflict resolution, reconstruct the fork patch from the recorded nightly and apply it to the selected nightly. Do not merge raw upstream main or infer the patch base from Git ancestry: history preserves older unreleased commits, while the built tree follows the recorded nightly.

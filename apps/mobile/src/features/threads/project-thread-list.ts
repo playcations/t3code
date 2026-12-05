@@ -88,7 +88,9 @@ export function buildProjectThreadList(input: {
         status === "failed" ||
         status === "limited";
       // The counts match the row labels: Working and Waiting share a dashed circle, Done a check.
-      if (status === "working" || status === "waiting") folder.workingCount += 1;
+      if (status === "preparing" || status === "working" || status === "waiting") {
+        folder.workingCount += 1;
+      }
       if (status === "ready" && threadHasUnseenCompletion(item.item.thread)) folder.doneCount += 1;
     }
   }

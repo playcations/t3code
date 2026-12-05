@@ -376,7 +376,7 @@ describe("project thread folders", () => {
     const layout = buildThreadListV2Items({
       threads: [
         thread("a-busy", a, { runtime: running }),
-        thread("a-busy-2", a, { runtime: running }),
+        thread("a-busy-2", a, { runtime: { ...running, status: "preparing" } }),
         finished("a-done", "2026-10-21T10:30:00.000Z"),
         finished("a-read", "2026-10-21T11:30:00.000Z"),
         thread("b-idle", b),

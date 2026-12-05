@@ -2,6 +2,7 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const { writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { resolveLatestNightlyCommit } = require("./check-nightly-release.cjs");
+const { mergeCatalog, formatMergedCatalog } = require("./fork-catalog-merge.cjs");
 
 const STATE_PATH = ".github/fork-nightly.json";
 const UPSTREAM = { owner: "pingdotgg", repo: "t3code" };
@@ -54,21 +55,75 @@ function createNightlyCandidate({ cwd, base, nightly }) {
       encoding: null,
     },
   );
+  const catalogPaths = git(cwd, [
+    "diff",
+    "--name-only",
+    state.nightly.commit,
+    base,
+    "--",
+    "apps/*/src/i18n/translations/*.json",
+  ])
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  const catalogs = catalogPaths.map((file) => {
+    const read = (ref) => {
+      const entry = git(cwd, ["ls-tree", ref, "--", file]);
+      return entry.length === 0 ? "{}\n" : git(cwd, ["show", `${ref}:${file}`]);
+    };
+    const fork = read(base);
+    const upstream = read(nightly.commit);
+    return {
+      file,
+      fork,
+      upstream,
+      ...mergeCatalog(
+        JSON.parse(read(state.nightly.commit)),
+        JSON.parse(fork),
+        JSON.parse(upstream),
+      ),
+    };
+  });
   git(cwd, ["checkout", "--detach", nightly.commit]);
   const applied =
     patch.length === 0
       ? { status: 0 }
-      : spawnSync("git", ["-c", "core.hooksPath=/dev/null", "apply", "--3way", "--binary", "-"], {
-          cwd,
-          input: patch,
-          encoding: "utf8",
-        });
-  if (applied.status !== 0) {
+      : spawnSync(
+          "git",
+          [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "apply",
+            "--3way",
+            "--binary",
+            ...catalogPaths.map((file) => `--exclude=${file}`),
+            "-",
+          ],
+          {
+            cwd,
+            input: patch,
+            encoding: "utf8",
+          },
+        );
+  const catalogConflicts = catalogs
+    .filter((entry) => entry.conflicts.length > 0)
+    .map((entry) => entry.file);
+  if (applied.status !== 0 || catalogConflicts.length > 0) {
     const conflicts = git(cwd, ["diff", "--name-only", "--diff-filter=U"])
       .trim()
       .split("\n")
       .filter(Boolean);
-    return { status: "conflict", conflicts, detail: applied.stderr, base, nightly };
+    return {
+      status: "conflict",
+      conflicts: [...conflicts, ...catalogConflicts],
+      detail: applied.stderr,
+      base,
+      nightly,
+    };
+  }
+  for (const { file, catalog, fork, upstream } of catalogs) {
+    writeFileSync(path.join(cwd, file), formatMergedCatalog(catalog, fork, upstream));
+    git(cwd, ["add", "--", file]);
   }
   // Workflow files require a broader token to rewrite; this fork owns its CI configuration.
   git(cwd, ["restore", `--source=${base}`, "--staged", "--worktree", "--", ".github"]);

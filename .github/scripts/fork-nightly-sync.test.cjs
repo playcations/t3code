@@ -5,6 +5,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { test } = require("node:test");
 const { createNightlyCandidate, prepareNightly, sameNightly } = require("./fork-nightly-sync.cjs");
+const { mergeCatalog, formatMergedCatalog } = require("./fork-catalog-merge.cjs");
 
 async function repository(
   run,
@@ -27,6 +28,11 @@ async function repository(
     git("config", "user.email", "test@example.com");
     write("upstream.txt", "published\n");
     write("shared.txt", "base\n");
+    mkdirSync(join(cwd, "apps/mobile/src/i18n/translations"), { recursive: true });
+    write(
+      "apps/mobile/src/i18n/translations/en.json",
+      JSON.stringify({ existing: "Keep", obsolete: "Old" }),
+    );
     mkdirSync(join(cwd, ".github/workflows"), { recursive: true });
     write(".github/workflows/build.yml", "name: upstream original\n");
     const released = commit("published nightly");
@@ -34,6 +40,10 @@ async function repository(
     const unreleased = commit("unreleased upstream work");
     git("rm", "unreleased.txt");
     write("fork.txt", "personal feature\n");
+    write(
+      "apps/mobile/src/i18n/translations/en.json",
+      JSON.stringify({ existing: "Keep", obsolete: "Old", folder: ["Project ", ["name"]] }),
+    );
     write(".github/workflows/build.yml", "name: personal fork build\n");
     if (conflict) write("shared.txt", "fork change\n");
     mkdirSync(join(cwd, ".github"), { recursive: true });
@@ -50,6 +60,10 @@ async function repository(
     const base = commit("align released tree and add fork feature");
     git("checkout", "--quiet", "--detach", releaseUnreleased ? unreleased : released);
     write("upstream.txt", "next published nightly\n");
+    write(
+      "apps/mobile/src/i18n/translations/en.json",
+      JSON.stringify({ existing: "Keep", shelf: "Settled" }),
+    );
     write(".github/workflows/build.yml", "name: upstream revised build\n");
     if (conflict) write("shared.txt", "upstream change\n");
     const next = commit("new published nightly");
@@ -67,6 +81,14 @@ test("nightly candidates preserve fork changes and history while excluding unrel
     assert.equal(candidate.status, "candidate");
     assert.equal(git("show", `${candidate.sha}:fork.txt`), "personal feature");
     assert.equal(git("show", `${candidate.sha}:upstream.txt`), "next published nightly");
+    assert.deepEqual(
+      JSON.parse(git("show", `${candidate.sha}:apps/mobile/src/i18n/translations/en.json`)),
+      {
+        existing: "Keep",
+        shelf: "Settled",
+        folder: ["Project ", ["name"]],
+      },
+    );
     assert.equal(
       git("show", `${candidate.sha}:.github/workflows/build.yml`),
       "name: personal fork build",
@@ -92,20 +114,50 @@ test("a conflicting fork patch creates no candidate and leaves main intact", () 
     assert.equal(git("rev-parse", "main"), base);
   }, true));
 
-test("a fork with only CI customizations can still follow a new nightly", () =>
-  repository(({ cwd, git, nightly }) => {
-    git("rm", "fork.txt");
-    git("commit", "--quiet", "-m", "keep only CI customizations");
-    const base = git("rev-parse", "HEAD");
-    const candidate = createNightlyCandidate({ cwd, base, nightly });
-    assert.equal(candidate.status, "candidate");
-    assert.equal(git("show", `${candidate.sha}:upstream.txt`), "next published nightly");
-    assert.equal(
-      git("show", `${candidate.sha}:.github/workflows/build.yml`),
-      "name: personal fork build",
-    );
-    assert.equal(git("rev-parse", "main"), base);
-  }));
+test("a fork with only CI or catalog customizations can still follow a new nightly", async () => {
+  for (const catalogOnly of [false, true]) {
+    await repository(({ cwd, git, nightly }) => {
+      git("rm", "fork.txt");
+      if (!catalogOnly)
+        git(
+          "restore",
+          `--source=${git("rev-parse", "HEAD~2")}`,
+          "--staged",
+          "--worktree",
+          "--",
+          "apps/mobile/src/i18n/translations",
+        );
+      git("commit", "--quiet", "-m", "keep only CI or catalog customizations");
+      const base = git("rev-parse", "HEAD");
+      const candidate = createNightlyCandidate({ cwd, base, nightly });
+      assert.equal(candidate.status, "candidate");
+      assert.equal(git("show", `${candidate.sha}:upstream.txt`), "next published nightly");
+      assert.equal(
+        git("show", `${candidate.sha}:.github/workflows/build.yml`),
+        "name: personal fork build",
+      );
+      assert.equal(git("rev-parse", "main"), base);
+    });
+  }
+});
+
+test("catalog merges keep independent messages and refuse competing edits or delete/edit conflicts", () => {
+  assert.deepEqual(mergeCatalog({ a: "Before" }, { a: "Fork" }, { a: "Upstream" }).conflicts, [
+    "a",
+  ]);
+  assert.deepEqual(mergeCatalog({ a: "Before" }, {}, { a: "Changed" }).conflicts, ["a"]);
+  assert.deepEqual(mergeCatalog({}, { a: ["Same", ["count"]] }, { a: ["Same", ["count"]] }), {
+    catalog: { a: ["Same", ["count"]] },
+    conflicts: [],
+  });
+  const fork = '{\n  "folder": ["Project ", ["name"]]\n}\n';
+  const upstream = '{\n  "shelf": "Settled"\n}\n';
+  const merged = mergeCatalog({}, JSON.parse(fork), JSON.parse(upstream));
+  assert.equal(
+    formatMergedCatalog(merged.catalog, fork, upstream),
+    '{\n  "shelf": "Settled",\n  "folder": ["Project ", ["name"]]\n}\n',
+  );
+});
 
 test("initial validation of the pinned nightly changes only its pending marker", () =>
   repository(
