@@ -30,14 +30,12 @@ import { threadJumpTarget } from "../keyboard/threadKeyboardShortcuts";
 import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
-  createThreadListInboxHold,
   getThreadListV2OrderedSection,
   layoutThreadListV2RowMenuActions,
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
   resolveThreadListV2WokeAt,
   threadListV2ListItemsAreEqual,
-  threadCanMarkUnread,
   threadHasUnseenCompletion,
 } from "./threadListV2";
 
@@ -223,40 +221,6 @@ describe("resolveThreadListV2Status", () => {
       expect(threadHasUnseenCompletion(thread)).toBe(true);
     },
   );
-
-  it.each([
-    { name: "a seen finished run", completedAt: NOW, lastVisitedAt: NOW, expected: true },
-    {
-      name: "an unseen finished run",
-      completedAt: NOW,
-      lastVisitedAt: "2026-06-01T23:59:00.000Z",
-      expected: false,
-    },
-    { name: "no finished run", completedAt: null, lastVisitedAt: NOW, expected: false },
-    {
-      name: "a server without visits",
-      completedAt: NOW,
-      lastVisitedAt: undefined,
-      expected: false,
-    },
-  ])("offers mark unread for $name: $expected", ({ completedAt, lastVisitedAt, expected }) => {
-    expect(
-      threadCanMarkUnread({
-        lastVisitedAt,
-        latestRun:
-          completedAt === null
-            ? null
-            : {
-                runId: RunId.make("run-mark-unread"),
-                status: "completed",
-                requestedAt: NOW,
-                startedAt: NOW,
-                completedAt,
-                assistantMessageId: null,
-              },
-      }),
-    ).toBe(expected);
-  });
 
   it.each(["interrupted", "cancelled"] as const)(
     "does not present a %s run as an unseen completion",
@@ -736,188 +700,6 @@ describe("buildThreadListV2ListItems", () => {
   });
 });
 
-describe("Pinned section", () => {
-  const threads = [
-    makeThread({ id: ThreadId.make("pin-open"), title: "pin-open", pinnedAt: NOW }),
-    makeThread({ id: ThreadId.make("pin-other"), title: "pin-other", pinnedAt: NOW }),
-    makeThread({ id: ThreadId.make("active"), title: "active" }),
-  ];
-  const listTypes = (pinnedShelfExpanded: boolean, selectedThreadKey: string | null) => {
-    const layout = buildThreadListV2Items({
-      threads,
-      environmentId: null,
-      searchQuery: "",
-      now: NOW,
-      pinnedShelfExpanded,
-      selectedThreadKey,
-    });
-    return buildThreadListV2ListItems({
-      items: layout.items,
-      pendingTasks: [],
-      pinnedCount: layout.pinnedCount,
-      pinnedShelfExpanded,
-      activeStartIndex: layout.activeStartIndex,
-    }).map((item) =>
-      item.type === "v2-thread"
-        ? item.item.thread.id
-        : item.type === "v2-pinned-shelf"
-          ? `pinned(${item.count})`
-          : item.type,
-    );
-  };
-
-  it("heads pinned threads and labels the active threads below them", () => {
-    expect(listTypes(true, null)).toEqual([
-      "pinned(2)",
-      "pin-open",
-      "pin-other",
-      "v2-active-divider",
-      "active",
-    ]);
-  });
-
-  it("collapses to its count but keeps the open thread", () => {
-    expect(listTypes(false, null)).toEqual(["pinned(2)", "v2-active-divider", "active"]);
-    expect(listTypes(false, `${environmentId}:pin-open`)).toEqual([
-      "pinned(2)",
-      "pin-open",
-      "v2-active-divider",
-      "active",
-    ]);
-  });
-});
-
-describe("inbox sections", () => {
-  const finishedRun = (id: string, status: "completed" | "failed") => ({
-    runId: RunId.make(`run-${id}`),
-    status,
-    requestedAt: "2026-06-01T00:00:00.000Z",
-    startedAt: "2026-06-01T00:00:00.000Z",
-    completedAt: "2026-06-01T01:00:00.000Z",
-    assistantMessageId: null,
-  });
-  const unread = { lastVisitedAt: "2026-06-01T00:30:00.000Z" };
-  const read = { lastVisitedAt: "2026-06-01T02:00:00.000Z" };
-  const threads = [
-    makeThread({ id: ThreadId.make("asks"), title: "asks", hasPendingApprovals: true }),
-    makeThread({
-      id: ThreadId.make("broke"),
-      title: "broke",
-      ...unread,
-      latestRun: finishedRun("broke", "failed"),
-      runtime: {
-        status: "failed",
-        activeRunId: null,
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "Codex",
-        lastError: "Run failed",
-        updatedAt: NOW,
-      },
-    }),
-    makeThread({
-      id: ThreadId.make("done"),
-      title: "done",
-      ...unread,
-      latestRun: finishedRun("done", "completed"),
-    }),
-    makeThread({
-      id: ThreadId.make("read"),
-      title: "read",
-      ...read,
-      latestRun: finishedRun("read", "completed"),
-    }),
-    makeThread({
-      id: ThreadId.make("pinned-done"),
-      title: "pinned-done",
-      ...unread,
-      pinnedAt: NOW,
-      latestRun: finishedRun("pinned-done", "completed"),
-    }),
-  ];
-  const all = { needsYou: true, failed: true, completed: true };
-  const list = (
-    input: Partial<Parameters<typeof buildThreadListV2Items>[0]> = {},
-    inboxShelfExpanded: Partial<Record<"needsYou" | "failed" | "completed", boolean>> = {},
-  ) => {
-    const layout = buildThreadListV2Items({
-      threads,
-      environmentId: null,
-      searchQuery: "",
-      now: NOW,
-      inboxShelvesEnabled: all,
-      inboxShelfExpanded,
-      ...input,
-    });
-    return buildThreadListV2ListItems({
-      items: layout.items,
-      pendingTasks: [],
-      inboxShelves: layout.inboxShelves,
-      inboxShelfExpanded,
-      activeStartIndex: layout.activeStartIndex,
-    }).map((item) =>
-      item.type === "v2-thread"
-        ? item.item.thread.id
-        : item.type === "v2-inbox-shelf"
-          ? `${item.kind}(${item.count})`
-          : item.type,
-    );
-  };
-
-  it("collects threads that want the user above the active list, leaving pinned in place", () => {
-    expect(list()).toEqual([
-      "pinned-done",
-      "needsYou(1)",
-      "asks",
-      "failed(1)",
-      "broke",
-      "completed(1)",
-      "done",
-      "v2-active-divider",
-      "read",
-    ]);
-  });
-
-  it("lists every thread as active when its section is off", () => {
-    expect(
-      list({ inboxShelvesEnabled: { needsYou: false, failed: false, completed: true } }),
-    ).toEqual([
-      "pinned-done",
-      "completed(1)",
-      "done",
-      "v2-active-divider",
-      "asks",
-      "broke",
-      "read",
-    ]);
-  });
-
-  it("collapses a section to its count but keeps the open thread", () => {
-    expect(list({}, { completed: false })).toContain("completed(1)");
-    expect(list({}, { completed: false })).not.toContain("done");
-    expect(list({ selectedThreadKey: `${environmentId}:done` }, { completed: false })).toContain(
-      "done",
-    );
-  });
-
-  it("holds an opened thread in its section until another thread is selected", () => {
-    const hold = createThreadListInboxHold();
-    const key = `${environmentId}:done`;
-    expect(hold(key, "completed")).toEqual({ key, kind: "completed" });
-    // Opening the thread marks it read; it stays put while it is open.
-    const held = hold(key, null);
-    expect(held).toEqual({ key, kind: "completed" });
-    expect(
-      list({
-        threads: threads.map((thread) => (thread.id === "done" ? { ...thread, ...read } : thread)),
-        heldInbox: held,
-        selectedThreadKey: key,
-      }),
-    ).toContain("completed(1)");
-    expect(hold(`${environmentId}:read`, null)).toBeNull();
-    expect(hold(key, null)).toBeNull();
-  });
-});
-
 describe("pending mobile thread moves", () => {
   function fixture(section: "active" | "pinned" = "active") {
     const rows = ["a", "b", "c"].map((id, index) =>
@@ -1182,7 +964,7 @@ describe("threadListV2ListItemsAreEqual", () => {
       snoozeLabelNow: NOW,
     });
 
-  it("treats rebuilt wrappers over identical rows as equal", () => {
+  it("treats rebuilt wrappers over identical rows as equal and detects reorderSupported changes", () => {
     const first = build();
     const second = build();
     expect(first.length).toBe(second.length);
@@ -1190,6 +972,17 @@ describe("threadListV2ListItemsAreEqual", () => {
       expect(first[index]).not.toBe(second[index]);
       expect(threadListV2ListItemsAreEqual(first[index]!, second[index]!)).toBe(true);
     }
+    const reorderable = buildThreadListV2ListItems({
+      items: layout.items,
+      pendingTasks: [queued],
+      snoozeLabelNow: NOW,
+      activeReorderEnvironmentIds: new Set([thread.environmentId]),
+      workingShelfEnabled: false,
+    });
+    expect(threadListV2ListItemsAreEqual(first[0]!, reorderable[0]!)).toBe(true);
+    expect(threadListV2ListItemsAreEqual(first[1]!, reorderable[1]!)).toBe(false);
+    expect(first[1]).toMatchObject({ type: "v2-thread", reorderSupported: false });
+    expect(reorderable[1]).toMatchObject({ type: "v2-thread", reorderSupported: true });
   });
 });
 

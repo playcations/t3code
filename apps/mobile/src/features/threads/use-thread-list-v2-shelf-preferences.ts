@@ -1,15 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
-import type { ThreadListV2InboxKind } from "./threadListV2";
-
-const INBOX_EXPANDED_PREFERENCE = {
-  needsYou: "threadListNeedsYouShelfExpanded",
-  failed: "threadListFailedShelfExpanded",
-  completed: "threadListCompletedShelfExpanded",
-} as const;
 
 export function useThreadListV2ShelfPreferences() {
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
@@ -19,45 +13,17 @@ export function useThreadListV2ShelfPreferences() {
     loaded && preferencesResult.value.threadListSnoozedShelfExpanded === true;
   const settledShelfExpanded =
     loaded && preferencesResult.value.threadListSettledShelfExpanded === true;
-  const projectFoldersEnabled = loaded && preferencesResult.value.projectFoldersEnabled === true;
-  const collapsedProjectGroups = loaded
-    ? (preferencesResult.value.collapsedProjectGroups ?? [])
-    : [];
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
-  const toggleProjectGroup = (key: string) => {
-    if (!loaded) return;
-    void savePreferences({
-      transform: (current) => ({
-        collapsedProjectGroups: current.collapsedProjectGroups?.includes(key)
-          ? current.collapsedProjectGroups.filter((value) => value !== key)
-          : [...(current.collapsedProjectGroups ?? []), key],
-      }),
-    });
-  };
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
-  // Pinned starts open, and stays open while preferences load, so pinned threads never flash away.
-  const pinnedShelfExpanded =
-    !loaded || preferencesResult.value.threadListPinnedShelfExpanded !== false;
-  // Inbox sections belong to the project folder layout; the flat list stays as it is.
-  const inboxShelvesEnabled = {
-    needsYou: projectFoldersEnabled && preferencesResult.value.needsYouShelfEnabled === true,
-    failed: projectFoldersEnabled && preferencesResult.value.failedShelfEnabled === true,
-    completed: projectFoldersEnabled && preferencesResult.value.completedShelfEnabled === true,
-  };
-  // Inbox sections start open: they only list threads that want the user.
-  const inboxShelfExpanded = {
-    needsYou: !loaded || preferencesResult.value.threadListNeedsYouShelfExpanded !== false,
-    failed: !loaded || preferencesResult.value.threadListFailedShelfExpanded !== false,
-    completed: !loaded || preferencesResult.value.threadListCompletedShelfExpanded !== false,
-  };
-  const toggleInboxShelf = (kind: ThreadListV2InboxKind) => {
-    if (!loaded) return;
-    const preference = INBOX_EXPANDED_PREFERENCE[kind];
-    void savePreferences({
-      transform: (current) => ({ [preference]: current[preference] === false }),
-    });
-  };
+  const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
+  const collapsedFolders = loaded
+    ? preferencesResult.value.threadListCollapsedProjectFolders
+    : null;
+  const collapsedProjectFolderKeys = useMemo(
+    () => new Set(collapsedFolders ?? []),
+    [collapsedFolders],
+  );
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -76,14 +42,6 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
-  const togglePinnedShelf = () => {
-    if (!loaded) return;
-    void savePreferences({
-      transform: (current) => ({
-        threadListPinnedShelfExpanded: current.threadListPinnedShelfExpanded === false,
-      }),
-    });
-  };
   const toggleWorkingShelf = () => {
     if (!loaded) return;
     void savePreferences({
@@ -92,23 +50,28 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
+  const toggleProjectFolder = (folderKey: string) => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => {
+        const next = new Set(current.threadListCollapsedProjectFolders ?? []);
+        if (!next.delete(folderKey)) next.add(folderKey);
+        return { threadListCollapsedProjectFolders: [...next] };
+      },
+    });
+  };
 
   return {
     loaded,
-    projectFoldersEnabled,
-    collapsedProjectGroups,
-    toggleProjectGroup,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
-    pinnedShelfExpanded,
-    togglePinnedShelf,
-    inboxShelvesEnabled,
-    inboxShelfExpanded,
-    toggleInboxShelf,
+    boringSidebarEnabled,
+    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    toggleProjectFolder,
   } as const;
 }

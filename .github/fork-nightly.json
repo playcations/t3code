@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "nightly": {
     "repository": "pingdotgg/t3code",
-    "tag": "v0.1.14-nightly.20261205.5772",
-    "commit": "c0eed7328db2609e5a535be704e90638aef1c111",
-    "url": "https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261205.5772"
+    "tag": "v0.1.15-nightly.20261206.5825",
+    "commit": "7e868f3029e508b9a32fcce5a67ccfcd07bdb708",
+    "url": "https://github.com/pingdotgg/t3code/releases/tag/v0.1.15-nightly.20261206.5825"
   },
-  "pendingValidation": false
+  "pendingValidation": true
 }

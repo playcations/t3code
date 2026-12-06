@@ -23,6 +23,7 @@ import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/prefer
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
+import { NotSoBoringSidebarLabsSection } from "../threads/not-so-boring-sidebar/NotSoBoringLabsSection";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -37,6 +38,10 @@ import {
 export function SettingsLabsRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const boringSidebarEnabled =
+    AsyncResult.isSuccess(preferences) && preferences.value.boringSidebarEnabled === true;
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -47,7 +52,22 @@ export function SettingsLabsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <ProjectFoldersSettingsSection />
+        <View className="gap-3">
+          <SettingsSection title={gt`Sidebar`}>
+            <SettingsSwitchRow
+              icon="folder"
+              label={gt`Boring sidebar (group by project)`}
+              value={boringSidebarEnabled}
+              onValueChange={(value) => {
+                void savePreferences({ boringSidebarEnabled: value });
+              }}
+            />
+          </SettingsSection>
+          <Text className="px-2 text-sm text-foreground-muted">
+            {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
+          </Text>
+        </View>
+        <NotSoBoringSidebarLabsSection />
         <MachineBetaSection
           title={gt`Linked environments`}
           icon="link"
@@ -254,56 +274,6 @@ export function NewThreadSettingsSection() {
         }}
       />
     </SettingsSection>
-  );
-}
-
-function ProjectFoldersSettingsSection() {
-  const gt = useGT();
-  const savePreferences = useAtomCommand(saveMobilePreferences);
-  const preferences = useAtomValue(mobilePreferencesAtom);
-  const loaded = AsyncResult.isSuccess(preferences);
-  const projectFoldersEnabled = loaded && preferences.value.projectFoldersEnabled === true;
-
-  return (
-    <View className="gap-3">
-      <SettingsSection title={gt`Beta: Thread list`}>
-        <SettingsSwitchRow
-          icon="folder"
-          label={gt`Not-so-boring sidebar`}
-          value={projectFoldersEnabled}
-          onValueChange={(value) => savePreferences({ projectFoldersEnabled: value })}
-        />
-        {projectFoldersEnabled ? (
-          <>
-            <SettingsSwitchRow
-              icon="exclamationmark.shield"
-              label={gt`Needs you section`}
-              value={loaded && preferences.value.needsYouShelfEnabled === true}
-              onValueChange={(value) => savePreferences({ needsYouShelfEnabled: value })}
-            />
-            <SettingsSwitchRow
-              icon="exclamationmark.circle"
-              label={gt`Failed section`}
-              value={loaded && preferences.value.failedShelfEnabled === true}
-              onValueChange={(value) => savePreferences({ failedShelfEnabled: value })}
-            />
-            <SettingsSwitchRow
-              icon="checkmark.circle"
-              label={gt`Completed section`}
-              value={loaded && preferences.value.completedShelfEnabled === true}
-              onValueChange={(value) => savePreferences({ completedShelfEnabled: value })}
-            />
-          </>
-        ) : null}
-      </SettingsSection>
-      <Text className="px-2 text-sm text-foreground-muted">
-        <T>
-          Group active threads into collapsible project folders. Pinned threads stay on top, and
-          Snoozed and Settled stay below the folders. Needs you, Failed, and Completed hold threads
-          above the folders until you answer or open them.
-        </T>
-      </Text>
-    </View>
   );
 }
 

@@ -3,6 +3,7 @@ import { msg, type Msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
+import { NOT_SO_BORING_SETTINGS_SEARCH_TERMS } from "../threads/not-so-boring-sidebar/types";
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 
 /** What each page holds besides its row's label, so search finds a setting by its own name. */
@@ -176,15 +177,11 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`start from remote`,
   ],
   SettingsLabs: [
+    msg({ context: "settings search keyword" })`beta`,
+    msg({ context: "settings search keyword" })`boring sidebar`,
     msg({ context: "settings search keyword" })`group by project`,
     msg({ context: "settings search keyword" })`project folders`,
-    msg({ context: "settings search keyword" })`not-so-boring sidebar`,
-    msg({ context: "settings search keyword" })`boring sidebar`,
-    msg({ context: "settings search keyword" })`needs you`,
-    msg({ context: "settings search keyword" })`failed section`,
-    msg({ context: "settings search keyword" })`completed section`,
-    msg({ context: "settings search keyword" })`inbox`,
-    msg({ context: "settings search keyword" })`beta`,
+    ...NOT_SO_BORING_SETTINGS_SEARCH_TERMS,
     msg({ context: "settings search keyword" })`linked environments`,
     msg({ context: "settings search keyword" })`link machine`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,
