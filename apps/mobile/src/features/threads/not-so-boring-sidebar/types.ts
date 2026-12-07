@@ -19,6 +19,7 @@ export const NOT_SO_BORING_SHELF_KINDS = [
 export type NotSoBoringShelfKind = (typeof NOT_SO_BORING_SHELF_KINDS)[number];
 
 export interface NotSoBoringPreferences {
+  readonly enabled: boolean;
   readonly needsYouShelfEnabled: boolean;
   readonly failedShelfEnabled: boolean;
   readonly completedShelfEnabled: boolean;
@@ -33,12 +34,13 @@ export interface NotSoBoringPreferences {
 }
 
 export const DEFAULT_NOT_SO_BORING_PREFERENCES: NotSoBoringPreferences = {
-  needsYouShelfEnabled: false,
-  failedShelfEnabled: false,
-  completedShelfEnabled: false,
-  keepWorkingShelfWithFolders: false,
-  collapsiblePinnedEnabled: false,
-  fullCardsInFolders: false,
+  enabled: false,
+  needsYouShelfEnabled: true,
+  failedShelfEnabled: true,
+  completedShelfEnabled: true,
+  keepWorkingShelfWithFolders: true,
+  collapsiblePinnedEnabled: true,
+  fullCardsInFolders: true,
   pinnedShelfExpanded: true,
   needsYouShelfExpanded: true,
   failedShelfExpanded: true,

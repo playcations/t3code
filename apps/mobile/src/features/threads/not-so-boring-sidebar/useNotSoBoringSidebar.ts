@@ -52,6 +52,7 @@ export function useNotSoBoringSidebar(input: {
   const [resolveInboxHold] = useState(createNotSoBoringInboxHold);
   const searching = foldSearchQuery(input.searchQuery).length > 0;
   const anyClaimEnabled =
+    preferences.enabled &&
     !searching &&
     (preferences.needsYouShelfEnabled ||
       preferences.failedShelfEnabled ||

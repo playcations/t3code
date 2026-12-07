@@ -62,12 +62,12 @@ export function SettingsLabsRouteScreen() {
                 void savePreferences({ boringSidebarEnabled: value });
               }}
             />
+            <NotSoBoringSidebarLabsSection />
           </SettingsSection>
           <Text className="px-2 text-sm text-foreground-muted">
             {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
           </Text>
         </View>
-        <NotSoBoringSidebarLabsSection />
         <MachineBetaSection
           title={gt`Linked environments`}
           icon="link"

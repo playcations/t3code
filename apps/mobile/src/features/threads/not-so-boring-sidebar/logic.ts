@@ -132,6 +132,10 @@ export function partitionNotSoBoringThreads(input: {
   readonly sections: ReadonlyArray<NotSoBoringClaimedSection>;
 } {
   const searching = foldSearchQuery(input.searchQuery).length > 0;
+  if (!input.preferences.enabled) {
+    input.resolveInboxHold?.(input.selectedThreadKey, null);
+    return { remainingThreads: input.threads, sections: [] };
+  }
   const inboxFlags: NotSoBoringInboxFlags = {
     needsYou: input.preferences.needsYouShelfEnabled,
     failed: input.preferences.failedShelfEnabled,
@@ -266,7 +270,7 @@ export function enhanceThreadListWithNotSoBoring(input: {
   readonly searching: boolean;
   readonly selectedThreadKey: string | null;
 }): ReadonlyArray<ThreadListV2ListItem | NotSoBoringListItem> {
-  if (input.searching) return input.upstreamItems;
+  if (input.searching || !input.preferences.enabled) return input.upstreamItems;
 
   const hasPinnedToggle = input.preferences.collapsiblePinnedEnabled;
   const hasFullCards = input.boringSidebarEnabled && input.preferences.fullCardsInFolders;

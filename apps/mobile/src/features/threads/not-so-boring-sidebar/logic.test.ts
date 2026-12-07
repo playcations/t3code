@@ -163,13 +163,20 @@ function runPipeline(input: {
 }
 
 describe("not-so-boring-sidebar overlay", () => {
-  it("leaves upstream Boring sidebar untouched when all extras are off", () => {
+  it("leaves upstream Boring sidebar untouched while the master toggle is off, even though sub-toggles default on", () => {
     const active = makeThread({ id: ThreadId.make("t-1"), title: "Alpha" });
     const result = runPipeline({
       threads: [active],
       preferences: {},
       boringSidebarEnabled: true,
     });
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.enabled).toBe(false);
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.needsYouShelfEnabled).toBe(true);
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.failedShelfEnabled).toBe(true);
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.completedShelfEnabled).toBe(true);
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.keepWorkingShelfWithFolders).toBe(true);
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.collapsiblePinnedEnabled).toBe(true);
+    expect(DEFAULT_NOT_SO_BORING_PREFERENCES.fullCardsInFolders).toBe(true);
     expect(result.items).toBe(result.upstreamItems);
     expect(result.items.map((item) => item.type)).toEqual(["v2-project-folder", "v2-thread"]);
   });
@@ -258,13 +265,7 @@ describe("not-so-boring-sidebar overlay", () => {
 
     const result = runPipeline({
       threads: [pinned, needsYou, failed, completed, working, folderThread, settled],
-      preferences: {
-        collapsiblePinnedEnabled: true,
-        needsYouShelfEnabled: true,
-        failedShelfEnabled: true,
-        completedShelfEnabled: true,
-        keepWorkingShelfWithFolders: true,
-      },
+      preferences: { enabled: true },
       boringSidebarEnabled: true,
     });
 
@@ -302,7 +303,7 @@ describe("not-so-boring-sidebar overlay", () => {
     const result = runPipeline({
       threads: [pinnedA, pinnedB],
       preferences: {
-        collapsiblePinnedEnabled: true,
+        enabled: true,
         pinnedShelfExpanded: false,
       },
       boringSidebarEnabled: true,
@@ -337,7 +338,7 @@ describe("not-so-boring-sidebar overlay", () => {
 
     const first = runPipeline({
       threads: [unreadCompleted],
-      preferences: { completedShelfEnabled: true },
+      preferences: { enabled: true },
       boringSidebarEnabled: true,
       selectedThreadKey: `${environmentId}:t-done`,
       resolveInboxHold: hold,
@@ -346,7 +347,7 @@ describe("not-so-boring-sidebar overlay", () => {
 
     const stillOpen = runPipeline({
       threads: [readCompleted],
-      preferences: { completedShelfEnabled: true },
+      preferences: { enabled: true },
       boringSidebarEnabled: true,
       selectedThreadKey: `${environmentId}:t-done`,
       resolveInboxHold: hold,
@@ -355,7 +356,7 @@ describe("not-so-boring-sidebar overlay", () => {
 
     const movedAway = runPipeline({
       threads: [readCompleted],
-      preferences: { completedShelfEnabled: true },
+      preferences: { enabled: true },
       boringSidebarEnabled: true,
       selectedThreadKey: null,
       resolveInboxHold: hold,
@@ -363,16 +364,16 @@ describe("not-so-boring-sidebar overlay", () => {
     expect(movedAway.partitioned.sections).toEqual([]);
   });
 
-  it("switches folder rows to full cards when fullCardsInFolders is enabled", () => {
+  it("switches folder rows to full cards by default when enabled, and lets users disable it", () => {
     const folderThread = makeThread({ id: ThreadId.make("t-1"), title: "Alpha" });
     const compact = runPipeline({
       threads: [folderThread],
-      preferences: { fullCardsInFolders: false },
+      preferences: { enabled: true, fullCardsInFolders: false },
       boringSidebarEnabled: true,
     });
     const fullCards = runPipeline({
       threads: [folderThread],
-      preferences: { fullCardsInFolders: true },
+      preferences: { enabled: true },
       boringSidebarEnabled: true,
     });
 
@@ -390,7 +391,7 @@ describe("not-so-boring-sidebar overlay", () => {
     });
     const result = runPipeline({
       threads: [needsYou],
-      preferences: { needsYouShelfEnabled: true, collapsiblePinnedEnabled: true },
+      preferences: { enabled: true },
       boringSidebarEnabled: true,
       searchQuery: "Searchable",
     });

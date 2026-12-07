@@ -29,9 +29,23 @@ export interface NotSoBoringPreferencesSnapshot {
 function sanitizePreferences(raw: unknown): NotSoBoringPreferences {
   if (typeof raw !== "object" || raw === null) return DEFAULT_NOT_SO_BORING_PREFERENCES;
   const record = raw as Record<string, unknown>;
+  const featureKeys = [
+    "needsYouShelfEnabled",
+    "failedShelfEnabled",
+    "completedShelfEnabled",
+    "keepWorkingShelfWithFolders",
+    "collapsiblePinnedEnabled",
+    "fullCardsInFolders",
+  ] as const;
+  const hasExplicitEnabled = typeof record.enabled === "boolean";
+  const anyLegacyFeatureEnabled = featureKeys.some((key) => record[key] === true);
+  if (!hasExplicitEnabled && !anyLegacyFeatureEnabled) {
+    return DEFAULT_NOT_SO_BORING_PREFERENCES;
+  }
   const readBool = (key: keyof NotSoBoringPreferences): boolean =>
     typeof record[key] === "boolean" ? record[key] : DEFAULT_NOT_SO_BORING_PREFERENCES[key];
   return {
+    enabled: hasExplicitEnabled ? (record.enabled as boolean) : anyLegacyFeatureEnabled,
     needsYouShelfEnabled: readBool("needsYouShelfEnabled"),
     failedShelfEnabled: readBool("failedShelfEnabled"),
     completedShelfEnabled: readBool("completedShelfEnabled"),
