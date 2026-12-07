@@ -506,6 +506,8 @@ export function HomeScreen(props: HomeScreenProps) {
     queuedThreadKeys,
     now,
     boringSidebarEnabled,
+    projectFolders,
+    folderScopeByKey,
     selectedThreadKey,
   });
   const {
@@ -535,7 +537,7 @@ export function HomeScreen(props: HomeScreenProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    projectFolders,
+    projectFolders: notSoBoring.projectFolders,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,

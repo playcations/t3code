@@ -1,5 +1,7 @@
+import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
+import type { ThreadListV2ProjectFolders } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { useMessages } from "gt-react-native";
@@ -16,6 +18,7 @@ import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,
   enhanceThreadListWithNotSoBoring,
+  orderProjectFoldersByLatestCompletion,
   partitionNotSoBoringThreads,
   type NotSoBoringListItem,
 } from "./logic";
@@ -45,6 +48,8 @@ export function useNotSoBoringSidebar(input: {
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly now: string;
   readonly boringSidebarEnabled: boolean;
+  readonly projectFolders?: ThreadListV2ProjectFolders | null;
+  readonly folderScopeByKey?: ReadonlyMap<string, HomeProjectScope>;
   readonly selectedThreadKey: string | null;
 }) {
   const messages = useMessages();
@@ -57,7 +62,8 @@ export function useNotSoBoringSidebar(input: {
     (preferences.needsYouShelfEnabled ||
       preferences.failedShelfEnabled ||
       preferences.completedShelfEnabled ||
-      (input.boringSidebarEnabled && preferences.keepWorkingShelfWithFolders));
+      (input.boringSidebarEnabled &&
+        (preferences.keepWorkingShelfWithFolders || preferences.sortFoldersByLatestCompletion)));
 
   const layoutTime = useMemo(
     () =>
@@ -156,6 +162,28 @@ export function useNotSoBoringSidebar(input: {
     messages,
   ]);
 
+  const sortFoldersEnabled =
+    preferences.enabled &&
+    !searching &&
+    input.boringSidebarEnabled &&
+    preferences.sortFoldersByLatestCompletion;
+  const projectFolders = useMemo(
+    () =>
+      sortFoldersEnabled
+        ? orderProjectFoldersByLatestCompletion({
+            projectFolders: input.projectFolders ?? null,
+            folderActiveThreads: partitioned.folderActiveThreads,
+            ...(input.folderScopeByKey ? { folderScopeByKey: input.folderScopeByKey } : {}),
+          })
+        : (input.projectFolders ?? null),
+    [
+      sortFoldersEnabled,
+      input.projectFolders,
+      partitioned.folderActiveThreads,
+      input.folderScopeByKey,
+    ],
+  );
+
   const enhanceListItems = (
     upstreamItems: ReadonlyArray<ThreadListV2ListItem>,
   ): ReadonlyArray<ThreadListV2ListItem | NotSoBoringListItem> =>
@@ -172,6 +200,7 @@ export function useNotSoBoringSidebar(input: {
 
   return {
     remainingThreads: partitioned.remainingThreads,
+    projectFolders,
     enhanceListItems,
     toggleShelf,
     preferences,

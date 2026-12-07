@@ -36,6 +36,7 @@ function sanitizePreferences(raw: unknown): NotSoBoringPreferences {
     "keepWorkingShelfWithFolders",
     "collapsiblePinnedEnabled",
     "fullCardsInFolders",
+    "sortFoldersByLatestCompletion",
   ] as const;
   const hasExplicitEnabled = typeof record.enabled === "boolean";
   const anyLegacyFeatureEnabled = featureKeys.some((key) => record[key] === true);
@@ -52,6 +53,7 @@ function sanitizePreferences(raw: unknown): NotSoBoringPreferences {
     keepWorkingShelfWithFolders: readBool("keepWorkingShelfWithFolders"),
     collapsiblePinnedEnabled: readBool("collapsiblePinnedEnabled"),
     fullCardsInFolders: readBool("fullCardsInFolders"),
+    sortFoldersByLatestCompletion: readBool("sortFoldersByLatestCompletion"),
     pinnedShelfExpanded: readBool("pinnedShelfExpanded"),
     needsYouShelfExpanded: readBool("needsYouShelfExpanded"),
     failedShelfExpanded: readBool("failedShelfExpanded"),

@@ -17,6 +17,7 @@ import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,
   enhanceThreadListWithNotSoBoring,
+  orderProjectFoldersByLatestCompletion,
   partitionNotSoBoringThreads,
 } from "./logic";
 import { threadCanMarkUnread } from "./markUnread";
@@ -86,7 +87,17 @@ function runPipeline(input: {
     selectedThreadKey,
     ...(input.resolveInboxHold ? { resolveInboxHold: input.resolveInboxHold } : {}),
   });
-  const projectFolders = input.boringSidebarEnabled ? makeFolders() : null;
+  const rawFolders = input.boringSidebarEnabled ? makeFolders() : null;
+  const projectFolders =
+    preferences.enabled &&
+    input.boringSidebarEnabled &&
+    preferences.sortFoldersByLatestCompletion &&
+    searchQuery.trim().length === 0
+      ? orderProjectFoldersByLatestCompletion({
+          projectFolders: rawFolders,
+          folderActiveThreads: partitioned.folderActiveThreads,
+        })
+      : rawFolders;
   const layout = buildThreadListV2Items({
     threads: partitioned.remainingThreads,
     environmentId: null,
@@ -399,6 +410,131 @@ describe("not-so-boring-sidebar overlay", () => {
     expect(result.partitioned.sections).toEqual([]);
     expect(result.partitioned.remainingThreads).toEqual([needsYou]);
     expect(result.items.map((item) => item.key)).toEqual([`v2-thread:${environmentId}:t-needs`]);
+  });
+
+  it("sorts project folders and their threads by latest completed agent in each folder, ignoring Working and Completed shelves", () => {
+    const projectAThread = makeThread({
+      id: ThreadId.make("t-a-done"),
+      title: "Project A older completion",
+      projectId: projectA,
+      latestUserMessageAt: "2026-12-06T11:55:00.000Z",
+      latestRun: {
+        runId: RunId.make("r-a"),
+        status: "completed",
+        requestedAt: "2026-12-06T10:00:00.000Z",
+        startedAt: "2026-12-06T10:00:00.000Z",
+        completedAt: "2026-12-06T11:00:00.000Z",
+        assistantMessageId: null,
+      },
+      lastVisitedAt: "2026-12-06T11:05:00.000Z",
+    });
+    const projectBOlder = makeThread({
+      id: ThreadId.make("t-b-older"),
+      title: "Project B older",
+      projectId: projectB,
+      latestUserMessageAt: "2026-12-06T10:40:00.000Z",
+      latestRun: {
+        runId: RunId.make("r-b-old"),
+        status: "completed",
+        requestedAt: "2026-12-06T10:40:00.000Z",
+        startedAt: "2026-12-06T10:40:00.000Z",
+        completedAt: "2026-12-06T10:45:00.000Z",
+        assistantMessageId: null,
+      },
+      lastVisitedAt: "2026-12-06T10:50:00.000Z",
+    });
+    const projectBUnreadCompleted = makeThread({
+      id: ThreadId.make("t-b-new"),
+      title: "Project B newer completion",
+      projectId: projectB,
+      latestUserMessageAt: "2026-12-06T10:00:00.000Z",
+      latestRun: {
+        runId: RunId.make("r-b-new"),
+        status: "completed",
+        requestedAt: "2026-12-06T10:00:00.000Z",
+        startedAt: "2026-12-06T10:00:00.000Z",
+        completedAt: "2026-12-06T11:30:00.000Z",
+        assistantMessageId: null,
+      },
+      lastVisitedAt: "2026-12-06T10:10:00.000Z",
+    });
+    const projectBWorking = makeThread({
+      id: ThreadId.make("t-b-work"),
+      title: "Project B running",
+      projectId: projectB,
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("r-b-work"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: NOW,
+      },
+      latestRun: {
+        runId: RunId.make("r-b-work"),
+        status: "running",
+        requestedAt: "2026-12-06T11:50:00.000Z",
+        startedAt: "2026-12-06T11:50:00.000Z",
+        completedAt: null,
+        assistantMessageId: null,
+      },
+    });
+
+    // While Project B's new completion is separated in the Completed shelf (and its other thread is in Working),
+    // Project A's folder stays above Project B's folder.
+    const separated = runPipeline({
+      threads: [projectAThread, projectBOlder, projectBUnreadCompleted, projectBWorking],
+      preferences: { enabled: true },
+      boringSidebarEnabled: true,
+    });
+    expect(separated.items.map((item) => item.key)).toEqual([
+      "fork-nsb-shelf:completed",
+      `v2-thread:${environmentId}:t-b-new`,
+      "fork-nsb-shelf:working",
+      `v2-thread:${environmentId}:t-b-work`,
+      "v2-project-folder:group-a",
+      `v2-thread:${environmentId}:t-a-done`,
+      "v2-project-folder:group-b",
+      `v2-thread:${environmentId}:t-b-older`,
+    ]);
+
+    // Once that completed thread lives in Project B's folder (e.g. after reading it, or with Completed shelf off),
+    // Project B bubbles above Project A (still underneath the Working shelf) and sorts its newer completion first.
+    const inFolder = runPipeline({
+      threads: [
+        projectAThread,
+        projectBOlder,
+        { ...projectBUnreadCompleted, lastVisitedAt: "2026-12-06T11:35:00.000Z" },
+        projectBWorking,
+      ],
+      preferences: { enabled: true },
+      boringSidebarEnabled: true,
+    });
+    expect(inFolder.items.map((item) => item.key)).toEqual([
+      "fork-nsb-shelf:working",
+      `v2-thread:${environmentId}:t-b-work`,
+      "v2-project-folder:group-b",
+      `v2-thread:${environmentId}:t-b-new`,
+      `v2-thread:${environmentId}:t-b-older`,
+      "v2-project-folder:group-a",
+      `v2-thread:${environmentId}:t-a-done`,
+    ]);
+
+    // Disabling sortFoldersByLatestCompletion restores upstream's original folder order.
+    const upstreamOrder = runPipeline({
+      threads: [
+        projectAThread,
+        projectBOlder,
+        { ...projectBUnreadCompleted, lastVisitedAt: "2026-12-06T11:35:00.000Z" },
+      ],
+      preferences: { enabled: true, sortFoldersByLatestCompletion: false },
+      boringSidebarEnabled: true,
+    });
+    expect(
+      upstreamOrder.items
+        .filter((item) => item.type === "v2-project-folder")
+        .map((item) => item.key),
+    ).toEqual(["v2-project-folder:group-a", "v2-project-folder:group-b"]);
   });
 
   it("checks whether a thread can be marked unread", () => {

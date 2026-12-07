@@ -377,6 +377,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     queuedThreadKeys,
     now,
     boringSidebarEnabled,
+    projectFolders,
+    folderScopeByKey,
     selectedThreadKey,
   });
   const {
@@ -406,7 +408,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    projectFolders,
+    projectFolders: notSoBoring.projectFolders,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,

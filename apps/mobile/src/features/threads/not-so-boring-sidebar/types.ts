@@ -26,6 +26,7 @@ export interface NotSoBoringPreferences {
   readonly keepWorkingShelfWithFolders: boolean;
   readonly collapsiblePinnedEnabled: boolean;
   readonly fullCardsInFolders: boolean;
+  readonly sortFoldersByLatestCompletion: boolean;
   readonly pinnedShelfExpanded: boolean;
   readonly needsYouShelfExpanded: boolean;
   readonly failedShelfExpanded: boolean;
@@ -41,6 +42,7 @@ export const DEFAULT_NOT_SO_BORING_PREFERENCES: NotSoBoringPreferences = {
   keepWorkingShelfWithFolders: true,
   collapsiblePinnedEnabled: true,
   fullCardsInFolders: true,
+  sortFoldersByLatestCompletion: true,
   pinnedShelfExpanded: true,
   needsYouShelfExpanded: true,
   failedShelfExpanded: true,

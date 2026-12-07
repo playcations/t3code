@@ -1,6 +1,10 @@
+import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
-import { partitionThreadList } from "@t3tools/client-runtime/state/thread-list";
+import {
+  partitionThreadList,
+  type ThreadListV2ProjectFolders,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -8,7 +12,7 @@ import {
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
-import { scopedThreadKey } from "../../../lib/scopedEntities";
+import { scopedProjectKey, scopedThreadKey } from "../../../lib/scopedEntities";
 import {
   resolveThreadListV2WokeAt,
   type ThreadListV2Item,
@@ -106,6 +110,62 @@ export function resolveNotSoBoringInboxKind(
   return null;
 }
 
+export function resolveThreadCompletedTimestamp(
+  thread: Pick<EnvironmentThreadShell, "latestRun">,
+): number | null {
+  const completedAt = thread.latestRun?.completedAt;
+  if (!completedAt) return null;
+  const status = thread.latestRun?.status;
+  if (status === "interrupted" || status === "cancelled") return null;
+  const ms = Date.parse(completedAt);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export function orderProjectFoldersByLatestCompletion(input: {
+  readonly projectFolders: ThreadListV2ProjectFolders | null;
+  readonly folderActiveThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly folderScopeByKey?: ReadonlyMap<string, HomeProjectScope>;
+}): ThreadListV2ProjectFolders | null {
+  const { projectFolders } = input;
+  if (projectFolders === null || projectFolders.groups.length < 2) return projectFolders;
+  const folderKeyByProject = new Map<string, string>();
+  for (const group of projectFolders.groups) {
+    for (const ref of group.memberProjectRefs) {
+      folderKeyByProject.set(scopedProjectKey(ref.environmentId, ref.projectId), group.key);
+    }
+  }
+  const latestCompletedByFolder = new Map<string, number>();
+  for (const thread of input.folderActiveThreads) {
+    const completedMs = resolveThreadCompletedTimestamp(thread);
+    if (completedMs === null) continue;
+    const folderKey = folderKeyByProject.get(
+      scopedProjectKey(thread.environmentId, thread.projectId),
+    );
+    if (folderKey === undefined) continue;
+    const current = latestCompletedByFolder.get(folderKey);
+    if (current === undefined || completedMs > current) {
+      latestCompletedByFolder.set(folderKey, completedMs);
+    }
+  }
+  const ranked = projectFolders.groups.map((group, index) => ({
+    group,
+    index,
+    archived: input.folderScopeByKey?.get(group.key)?.archived === true ? 1 : 0,
+    completedMs: latestCompletedByFolder.get(group.key) ?? Number.NEGATIVE_INFINITY,
+  }));
+  ranked.sort(
+    (left, right) =>
+      left.archived - right.archived ||
+      right.completedMs - left.completedMs ||
+      left.index - right.index,
+  );
+  if (ranked.every((entry, index) => entry.index === index)) return projectFolders;
+  return {
+    ...projectFolders,
+    groups: ranked.map((entry) => entry.group),
+  };
+}
+
 export function partitionNotSoBoringThreads(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly environmentId: EnvironmentId | null;
@@ -129,12 +189,13 @@ export function partitionNotSoBoringThreads(input: {
   ) => { readonly key: string; readonly kind: NotSoBoringInboxKind } | null;
 }): {
   readonly remainingThreads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly folderActiveThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly sections: ReadonlyArray<NotSoBoringClaimedSection>;
 } {
   const searching = foldSearchQuery(input.searchQuery).length > 0;
   if (!input.preferences.enabled) {
     input.resolveInboxHold?.(input.selectedThreadKey, null);
-    return { remainingThreads: input.threads, sections: [] };
+    return { remainingThreads: input.threads, folderActiveThreads: [], sections: [] };
   }
   const inboxFlags: NotSoBoringInboxFlags = {
     needsYou: input.preferences.needsYouShelfEnabled,
@@ -143,10 +204,11 @@ export function partitionNotSoBoringThreads(input: {
   };
   const anyInboxEnabled = inboxFlags.needsYou || inboxFlags.failed || inboxFlags.completed;
   const claimWorking = input.boringSidebarEnabled && input.preferences.keepWorkingShelfWithFolders;
+  const sortFolders = input.boringSidebarEnabled && input.preferences.sortFoldersByLatestCompletion;
 
-  if (searching || (!anyInboxEnabled && !claimWorking)) {
+  if (searching || (!anyInboxEnabled && !claimWorking && !sortFolders)) {
     input.resolveInboxHold?.(input.selectedThreadKey, null);
-    return { remainingThreads: input.threads, sections: [] };
+    return { remainingThreads: input.threads, folderActiveThreads: [], sections: [] };
   }
 
   const scopedProjectKeys = input.projectRefs
@@ -223,14 +285,22 @@ export function partitionNotSoBoringThreads(input: {
     }
   }
 
+  const folderActiveThreads =
+    claimedKeys.size === 0
+      ? partition.activeThreads
+      : partition.activeThreads.filter(
+          (thread) => !claimedKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
+        );
+
   if (claimedKeys.size === 0) {
-    return { remainingThreads: input.threads, sections: [] };
+    return { remainingThreads: input.threads, folderActiveThreads, sections: [] };
   }
 
   return {
     remainingThreads: input.threads.filter(
       (thread) => !claimedKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
     ),
+    folderActiveThreads,
     sections,
   };
 }
@@ -274,7 +344,9 @@ export function enhanceThreadListWithNotSoBoring(input: {
 
   const hasPinnedToggle = input.preferences.collapsiblePinnedEnabled;
   const hasFullCards = input.boringSidebarEnabled && input.preferences.fullCardsInFolders;
-  if (!hasPinnedToggle && input.sections.length === 0 && !hasFullCards) {
+  const sortFolderRows =
+    input.boringSidebarEnabled && input.preferences.sortFoldersByLatestCompletion;
+  if (!hasPinnedToggle && input.sections.length === 0 && !hasFullCards && !sortFolderRows) {
     return input.upstreamItems;
   }
 
@@ -355,7 +427,37 @@ export function enhanceThreadListWithNotSoBoring(input: {
     });
   }
 
-  for (const item of rest) {
+  for (let index = 0; index < rest.length; index += 1) {
+    const item = rest[index]!;
+    if (sortFolderRows && item.type === "v2-project-folder") {
+      result.push(item);
+      const folderRows: ThreadListV2ThreadListItem[] = [];
+      while (index + 1 < rest.length) {
+        const next = rest[index + 1];
+        if (next?.type !== "v2-thread" || next.item.variant !== "folder") break;
+        folderRows.push(next);
+        index += 1;
+      }
+      const orderedRows =
+        folderRows.length < 2
+          ? folderRows
+          : folderRows
+              .map((row, rowIndex) => ({
+                row,
+                rowIndex,
+                completedMs:
+                  resolveThreadCompletedTimestamp(row.item.thread) ?? Number.NEGATIVE_INFINITY,
+              }))
+              .sort(
+                (left, right) =>
+                  right.completedMs - left.completedMs || left.rowIndex - right.rowIndex,
+              )
+              .map((entry) => entry.row);
+      for (const row of orderedRows) {
+        result.push(hasFullCards ? { ...row, item: { ...row.item, variant: "card" } } : row);
+      }
+      continue;
+    }
     if (hasFullCards && item.type === "v2-thread" && item.item.variant === "folder") {
       result.push({
         ...item,

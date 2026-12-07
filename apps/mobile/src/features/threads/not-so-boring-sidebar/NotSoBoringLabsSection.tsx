@@ -54,6 +54,12 @@ export function NotSoBoringSidebarLabsSection() {
             value={preferences.fullCardsInFolders}
             onValueChange={(value) => update({ fullCardsInFolders: value })}
           />
+          <SettingsSwitchRow
+            icon="clock"
+            label={gt`Sort folders by latest completed`}
+            value={preferences.sortFoldersByLatestCompletion}
+            onValueChange={(value) => update({ sortFoldersByLatestCompletion: value })}
+          />
         </>
       ) : null}
     </>
