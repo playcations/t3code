@@ -116,9 +116,8 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
             ${{ env.CCACHE_DIR }}
-          key: fork-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: fork-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}
           restore-keys: |
-            fork-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts') }}-
             fork-android-${{ runner.os }}-
 
       - name: Setup Android SDK
@@ -236,7 +235,7 @@ jobs:
             dist/fork-android/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 1
 
       - name: Remove private build files
         if: always()
@@ -249,7 +248,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      actions: read
+      actions: write
     outputs:
       published: ${{ steps.release.outputs.published }}
       promoted: ${{ steps.promote.outputs.promoted }}
@@ -340,6 +339,40 @@ jobs:
             if (SYNC_BRANCH === owned) {
               try { await github.rest.git.deleteRef({ ...context.repo, ref: `heads/${owned}` }); }
               catch (error) { if (error.status !== 404) core.warning('Main is current; the temporary branch could not be removed.'); }
+            }
+
+      - name: Clean up intermediate artifact and stale caches
+        id: cleanup
+        if: always()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          DELETE_ARTIFACT: ${{ steps.release.outcome == 'success' || steps.current.outputs.ready == 'false' }}
+          ARTIFACT_NAME: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
+        with:
+          script: |
+            if (process.env.DELETE_ARTIFACT === 'true') {
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({ ...context.repo, run_id: context.runId, per_page: 100 });
+              for (const artifact of data.artifacts) {
+                if (artifact.name !== process.env.ARTIFACT_NAME || artifact.expired) continue;
+                try { await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id: artifact.id }); }
+                catch (error) { if (error.status !== 404) core.warning(`Could not delete artifact ${artifact.id}: ${error.message}`); }
+              }
+            }
+            const prefixes = ['fork-android-', 'pnpm-full-', 'pnpm-verified-', 'vite-plus-home-'];
+            const caches = [];
+            for (let page = 1; ; page++) {
+              const { data } = await github.rest.actions.getActionsCacheList({ ...context.repo, per_page: 100, page, sort: 'created_at', direction: 'desc' });
+              caches.push(...data.actions_caches);
+              if (data.actions_caches.length < 100) break;
+            }
+            for (const prefix of prefixes) {
+              const matching = caches
+                .filter(cache => typeof cache.key === 'string' && cache.key.startsWith(prefix))
+                .sort((a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0) || b.id - a.id);
+              for (const stale of matching.slice(1)) {
+                try { await github.rest.actions.deleteActionsCacheById({ ...context.repo, cache_id: stale.id }); }
+                catch (error) { if (error.status !== 404) core.warning(`Could not delete cache ${stale.id} (${stale.key}): ${error.message}`); }
+              }
             }
 
   report:

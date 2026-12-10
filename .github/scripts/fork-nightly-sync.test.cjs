@@ -378,3 +378,66 @@ test("nightly failures update one tracking issue and recovery closes it", async 
     }
   }
 });
+
+test("workflow reuses a stable Android cache key, uses 1-day artifact retention, and prunes stale storage", async () => {
+  const workflow = readFileSync(
+    join(__dirname, "..", "workflows", "fork-android-preview.yml"),
+    "utf8",
+  );
+  assert.match(
+    workflow,
+    /key: fork-android-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('pnpm-lock\.yaml', 'apps\/mobile\/app\.config\.ts'\) \}\}\n/,
+  );
+  assert.match(workflow, /retention-days: 1\n/);
+
+  const deletedArtifacts = [],
+    deletedCaches = [],
+    warnings = [];
+  const github = {
+    rest: {
+      actions: {
+        listWorkflowRunArtifacts: async () => ({
+          data: {
+            artifacts: [
+              { id: 10, name: "fork-android-123-1", expired: false },
+              { id: 11, name: "other-artifact", expired: false },
+            ],
+          },
+        }),
+        deleteArtifact: async ({ artifact_id }) => {
+          deletedArtifacts.push(artifact_id);
+        },
+        getActionsCacheList: async () => ({
+          data: {
+            actions_caches: [
+              { id: 1, key: "fork-android-Linux-old", created_at: "2026-12-07T00:00:00Z" },
+              { id: 2, key: "fork-android-Linux-new", created_at: "2026-12-08T00:00:00Z" },
+              { id: 3, key: "pnpm-full-v1-old", created_at: "2026-12-07T00:00:00Z" },
+              { id: 4, key: "pnpm-full-v1-new", created_at: "2026-12-08T00:00:00Z" },
+              { id: 5, key: "unrelated-cache", created_at: "2026-12-01T00:00:00Z" },
+            ],
+          },
+        }),
+        deleteActionsCacheById: async ({ cache_id }) => {
+          deletedCaches.push(cache_id);
+        },
+      },
+    },
+  };
+  const context = { repo: { owner: "playcations", repo: "t3code" }, runId: 123 };
+  const core = { warning: (msg) => warnings.push(msg) };
+
+  await script("cleanup")(github, context, core, {
+    env: { DELETE_ARTIFACT: "false", ARTIFACT_NAME: "fork-android-123-1" },
+  });
+  assert.deepEqual(deletedArtifacts, []);
+  assert.deepEqual(deletedCaches, [1, 3]);
+
+  deletedCaches.length = 0;
+  await script("cleanup")(github, context, core, {
+    env: { DELETE_ARTIFACT: "true", ARTIFACT_NAME: "fork-android-123-1" },
+  });
+  assert.deepEqual(deletedArtifacts, [10]);
+  assert.deepEqual(deletedCaches, [1, 3]);
+  assert.deepEqual(warnings, []);
+});
