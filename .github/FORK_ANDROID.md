@@ -10,7 +10,7 @@ The workflow reapplies the fork's tree changes relative to that recorded nightly
 
 Translation catalogs merge by message hash so independent source and translation changes do not conflict just because generated lines moved. Competing edits to the same message still stop the sync. Application code conflicts require manual adaptation; CI never chooses one side and silently drops fork features.
 
-Conflicts and validation or build failures leave the current main and release intact and open or update one **Upstream nightly sync needs attention** issue. The issue closes after a successful sync. Failed candidate branches remain for diagnosis; successful ones are removed.
+Conflicts and validation or build failures leave the current main and release intact and open or update one **Upstream nightly sync needs attention** issue, including failed builds of ordinary pushes. The issue closes once main's commit has a published release. While it is open, the owner's T3 Code sidebar shows a red ⊗ in place of the update button; clicking it starts an agent thread in a worktree from the fork's main with a prompt to fix the failure. The button appears only when the server's GitHub login is the fork owner. Failed candidate branches remain for diagnosis; successful ones are removed.
 
 For manual conflict resolution, reconstruct the fork patch from the recorded nightly and apply it to the selected nightly. Do not merge raw upstream main or infer the patch base from Git ancestry: history preserves older unreleased commits, while the built tree follows the recorded nightly.
 
