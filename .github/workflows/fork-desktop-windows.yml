@@ -117,11 +117,16 @@ jobs:
           env.chmod(0o600)
           PY
 
+      # The full desktop build also compiles the Linux browser secret helper, which a Windows
+      # installer does not carry; the bundle-only build skips it, as upstream's release does.
+      - name: Build JS bundle
+        run: vp run build:desktop:bundle
+
       - name: Build installer
         env:
           T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
           VERSION: ${{ steps.version.outputs.version }}
-        run: vp run dist:desktop:artifact --platform win --target nsis --arch x64 --build-version "$VERSION" --verbose
+        run: vp run dist:desktop:artifact --platform win --target nsis --arch x64 --build-version "$VERSION" --skip-build --verbose
 
       - name: Verify and package installer
         env:

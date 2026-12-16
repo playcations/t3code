@@ -401,6 +401,7 @@ test("workflow reuses a stable Android cache key, uses 1-day artifact retention,
             artifacts: [
               { id: 10, name: "fork-android-123-1", expired: false },
               { id: 11, name: "other-artifact", expired: false },
+              { id: 12, name: "fork-desktop-123-1", expired: false },
             ],
           },
         }),
@@ -428,16 +429,16 @@ test("workflow reuses a stable Android cache key, uses 1-day artifact retention,
   const core = { warning: (msg) => warnings.push(msg) };
 
   await script("cleanup")(github, context, core, {
-    env: { DELETE_ARTIFACT: "false", ARTIFACT_NAME: "fork-android-123-1" },
+    env: { DELETE_ARTIFACT: "false", RUN_SUFFIX: "-123-1" },
   });
   assert.deepEqual(deletedArtifacts, []);
   assert.deepEqual(deletedCaches, [1, 3]);
 
   deletedCaches.length = 0;
   await script("cleanup")(github, context, core, {
-    env: { DELETE_ARTIFACT: "true", ARTIFACT_NAME: "fork-android-123-1" },
+    env: { DELETE_ARTIFACT: "true", RUN_SUFFIX: "-123-1" },
   });
-  assert.deepEqual(deletedArtifacts, [10]);
+  assert.deepEqual(deletedArtifacts, [10, 12]);
   assert.deepEqual(deletedCaches, [1, 3]);
   assert.deepEqual(warnings, []);
 });
