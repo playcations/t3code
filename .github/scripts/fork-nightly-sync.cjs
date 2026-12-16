@@ -7,6 +7,8 @@ const { mergeCatalog, formatMergedCatalog } = require("./fork-catalog-merge.cjs"
 const STATE_PATH = ".github/fork-nightly.json";
 const UPSTREAM = { owner: "pingdotgg", repo: "t3code" };
 const FORK = "playcations/t3code";
+// Translation catalogs pass through git output and exceed Node's 1 MiB default.
+const MAX_BUFFER = 256 * 1024 * 1024;
 
 function assertSha(value) {
   if (!/^[a-f0-9]{40}$/.test(value)) throw new Error("Invalid source commit");
@@ -17,6 +19,7 @@ function git(cwd, args, options = {}) {
   return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
     cwd,
     encoding: "utf8",
+    maxBuffer: MAX_BUFFER,
     ...options,
   });
 }
@@ -103,6 +106,7 @@ function createNightlyCandidate({ cwd, base, nightly }) {
             cwd,
             input: patch,
             encoding: "utf8",
+            maxBuffer: MAX_BUFFER,
           },
         );
   const catalogConflicts = catalogs
