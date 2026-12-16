@@ -1,18 +1,15 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { ThreadListV2ProjectFolders } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListProjectFolders } from "@t3tools/client-runtime/state/thread-list";
 import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
-
-vi.mock("react-native", () => ({ View: () => null }));
+import { describe, expect, it } from "vite-plus/test";
 
 import { scopedThreadKey } from "../../../lib/scopedEntities";
 import { makeThreadShellFixture } from "../../../test-fixtures";
-import { insertThreadListShelfSpacer } from "../thread-list-shelf-anchor";
 import {
-  buildThreadListV2Items,
-  buildThreadListV2ListItems,
-  type ThreadListV2ThreadListItem,
-} from "../threadListV2";
+  buildThreadListItems,
+  buildThreadListRowItems,
+  type ThreadListThreadRow,
+} from "../threadList";
 import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,
@@ -40,7 +37,7 @@ function makeThread(
   });
 }
 
-function makeFolders(): ThreadListV2ProjectFolders {
+function makeFolders(): ThreadListProjectFolders {
   return {
     groups: [
       {
@@ -98,7 +95,7 @@ function runPipeline(input: {
           folderActiveThreads: partitioned.folderActiveThreads,
         })
       : rawFolders;
-  const layout = buildThreadListV2Items({
+  const layout = buildThreadListItems({
     threads: partitioned.remainingThreads,
     environmentId: null,
     projectRefs: null,
@@ -111,7 +108,7 @@ function runPipeline(input: {
     snoozedShelfExpanded: false,
     settledShelfExpanded: false,
   });
-  const upstreamItems = buildThreadListV2ListItems({
+  const upstreamItems = buildThreadListRowItems({
     items: layout.items,
     pendingTasks: [],
     projectFolders: layout.projectFolders,
@@ -139,7 +136,7 @@ function runPipeline(input: {
     selectedThreadKey,
     now: NOW,
   });
-  const builtSectionRows = buildThreadListV2ListItems({
+  const builtSectionRows = buildThreadListRowItems({
     items: sectionItems,
     pendingTasks: [],
     snoozeLabelNow: NOW,
@@ -151,9 +148,9 @@ function runPipeline(input: {
     moveAvailability: new Map(),
     shelfPreferencesLoading: false,
   });
-  const builtSectionRowsByKey = new Map<string, ThreadListV2ThreadListItem>();
+  const builtSectionRowsByKey = new Map<string, ThreadListThreadRow>();
   for (const item of builtSectionRows) {
-    if (item.type === "v2-thread") {
+    if (item.type === "list-thread") {
       builtSectionRowsByKey.set(
         scopedThreadKey(item.item.thread.environmentId, item.item.thread.id),
         item,
@@ -189,7 +186,7 @@ describe("not-so-boring-sidebar overlay", () => {
     expect(DEFAULT_NOT_SO_BORING_PREFERENCES.collapsiblePinnedEnabled).toBe(true);
     expect(DEFAULT_NOT_SO_BORING_PREFERENCES.fullCardsInFolders).toBe(true);
     expect(result.items).toBe(result.upstreamItems);
-    expect(result.items.map((item) => item.type)).toEqual(["v2-project-folder", "v2-thread"]);
+    expect(result.items.map((item) => item.type)).toEqual(["list-project-folder", "list-thread"]);
   });
 
   it("layers triage and Working shelves above project folders while anchoring only lower shelves", () => {
@@ -281,22 +278,20 @@ describe("not-so-boring-sidebar overlay", () => {
     });
 
     // Project A had only claimed triage threads, so its folder is omitted automatically.
-    const withSpacer = insertThreadListShelfSpacer(result.items);
-    expect(withSpacer.map((item) => item.key)).toEqual([
+    expect(result.items.map((item) => item.key)).toEqual([
       "fork-nsb-shelf:pinned",
-      `v2-thread:${environmentId}:t-pinned`,
+      `list-thread:${environmentId}:t-pinned`,
       "fork-nsb-shelf:needsYou",
-      `v2-thread:${environmentId}:t-needs`,
+      `list-thread:${environmentId}:t-needs`,
       "fork-nsb-shelf:failed",
-      `v2-thread:${environmentId}:t-failed`,
+      `list-thread:${environmentId}:t-failed`,
       "fork-nsb-shelf:completed",
-      `v2-thread:${environmentId}:t-done`,
+      `list-thread:${environmentId}:t-done`,
       "fork-nsb-shelf:working",
-      `v2-thread:${environmentId}:t-work`,
-      "v2-project-folder:group-b",
-      `v2-thread:${environmentId}:t-folder`,
-      "v2-shelf-spacer",
-      "v2-settled-shelf",
+      `list-thread:${environmentId}:t-work`,
+      "list-project-folder:group-b",
+      `list-thread:${environmentId}:t-folder`,
+      "list-settled-shelf",
     ]);
   });
 
@@ -323,7 +318,7 @@ describe("not-so-boring-sidebar overlay", () => {
 
     expect(result.items.map((item) => item.key)).toEqual([
       "fork-nsb-shelf:pinned",
-      `v2-thread:${environmentId}:t-p2`,
+      `list-thread:${environmentId}:t-p2`,
     ]);
   });
 
@@ -388,10 +383,10 @@ describe("not-so-boring-sidebar overlay", () => {
       boringSidebarEnabled: true,
     });
 
-    const compactRow = compact.items.find((item) => item.type === "v2-thread");
-    const fullRow = fullCards.items.find((item) => item.type === "v2-thread");
-    expect(compactRow?.type === "v2-thread" ? compactRow.item.variant : null).toBe("folder");
-    expect(fullRow?.type === "v2-thread" ? fullRow.item.variant : null).toBe("card");
+    const compactRow = compact.items.find((item) => item.type === "list-thread");
+    const fullRow = fullCards.items.find((item) => item.type === "list-thread");
+    expect(compactRow?.type === "list-thread" ? compactRow.item.variant : null).toBe("folder");
+    expect(fullRow?.type === "list-thread" ? fullRow.item.variant : null).toBe("card");
   });
 
   it("bypasses triage claiming while searching so upstream search sees every thread", () => {
@@ -409,7 +404,7 @@ describe("not-so-boring-sidebar overlay", () => {
 
     expect(result.partitioned.sections).toEqual([]);
     expect(result.partitioned.remainingThreads).toEqual([needsYou]);
-    expect(result.items.map((item) => item.key)).toEqual([`v2-thread:${environmentId}:t-needs`]);
+    expect(result.items.map((item) => item.key)).toEqual([`list-thread:${environmentId}:t-needs`]);
   });
 
   it("sorts project folders and their threads by latest completed agent in each folder, ignoring Working and Completed shelves", () => {
@@ -489,13 +484,13 @@ describe("not-so-boring-sidebar overlay", () => {
     });
     expect(separated.items.map((item) => item.key)).toEqual([
       "fork-nsb-shelf:completed",
-      `v2-thread:${environmentId}:t-b-new`,
+      `list-thread:${environmentId}:t-b-new`,
       "fork-nsb-shelf:working",
-      `v2-thread:${environmentId}:t-b-work`,
-      "v2-project-folder:group-a",
-      `v2-thread:${environmentId}:t-a-done`,
-      "v2-project-folder:group-b",
-      `v2-thread:${environmentId}:t-b-older`,
+      `list-thread:${environmentId}:t-b-work`,
+      "list-project-folder:group-a",
+      `list-thread:${environmentId}:t-a-done`,
+      "list-project-folder:group-b",
+      `list-thread:${environmentId}:t-b-older`,
     ]);
 
     // Once that completed thread lives in Project B's folder (e.g. after reading it, or with Completed shelf off),
@@ -512,12 +507,12 @@ describe("not-so-boring-sidebar overlay", () => {
     });
     expect(inFolder.items.map((item) => item.key)).toEqual([
       "fork-nsb-shelf:working",
-      `v2-thread:${environmentId}:t-b-work`,
-      "v2-project-folder:group-b",
-      `v2-thread:${environmentId}:t-b-new`,
-      `v2-thread:${environmentId}:t-b-older`,
-      "v2-project-folder:group-a",
-      `v2-thread:${environmentId}:t-a-done`,
+      `list-thread:${environmentId}:t-b-work`,
+      "list-project-folder:group-b",
+      `list-thread:${environmentId}:t-b-new`,
+      `list-thread:${environmentId}:t-b-older`,
+      "list-project-folder:group-a",
+      `list-thread:${environmentId}:t-a-done`,
     ]);
 
     // Disabling sortFoldersByLatestCompletion restores upstream's original folder order.
@@ -532,9 +527,9 @@ describe("not-so-boring-sidebar overlay", () => {
     });
     expect(
       upstreamOrder.items
-        .filter((item) => item.type === "v2-project-folder")
+        .filter((item) => item.type === "list-project-folder")
         .map((item) => item.key),
-    ).toEqual(["v2-project-folder:group-a", "v2-project-folder:group-b"]);
+    ).toEqual(["list-project-folder:group-a", "list-project-folder:group-b"]);
   });
 
   it("checks whether a thread can be marked unread", () => {

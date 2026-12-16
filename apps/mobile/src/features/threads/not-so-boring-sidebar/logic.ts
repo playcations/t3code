@@ -3,7 +3,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   partitionThreadList,
-  type ThreadListV2ProjectFolders,
+  type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
@@ -14,11 +14,11 @@ import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import { scopedProjectKey, scopedThreadKey } from "../../../lib/scopedEntities";
 import {
-  resolveThreadListV2WokeAt,
-  type ThreadListV2Item,
-  type ThreadListV2ListItem,
-  type ThreadListV2ThreadListItem,
-} from "../threadListV2";
+  resolveThreadListWokeAt,
+  type ThreadListItem,
+  type ThreadListRowItem,
+  type ThreadListThreadRow,
+} from "../threadList";
 import {
   isNotSoBoringShelfExpanded,
   type NotSoBoringPreferences,
@@ -122,10 +122,10 @@ export function resolveThreadCompletedTimestamp(
 }
 
 export function orderProjectFoldersByLatestCompletion(input: {
-  readonly projectFolders: ThreadListV2ProjectFolders | null;
+  readonly projectFolders: ThreadListProjectFolders | null;
   readonly folderActiveThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly folderScopeByKey?: ReadonlyMap<string, HomeProjectScope>;
-}): ThreadListV2ProjectFolders | null {
+}): ThreadListProjectFolders | null {
   const { projectFolders } = input;
   if (projectFolders === null || projectFolders.groups.length < 2) return projectFolders;
   const folderKeyByProject = new Map<string, string>();
@@ -310,8 +310,8 @@ export function buildNotSoBoringSectionThreadItems(input: {
   readonly preferences: NotSoBoringPreferences;
   readonly selectedThreadKey: string | null;
   readonly now: string;
-}): ReadonlyArray<ThreadListV2Item> {
-  const items: ThreadListV2Item[] = [];
+}): ReadonlyArray<ThreadListItem> {
+  const items: ThreadListItem[] = [];
   for (const section of input.sections) {
     const expanded = isNotSoBoringShelfExpanded(input.preferences, section.kind);
     for (const thread of section.threads) {
@@ -322,7 +322,7 @@ export function buildNotSoBoringSectionThreadItems(input: {
         variant: "card",
         snoozed: false,
         pinned: false,
-        wokeAt: resolveThreadListV2WokeAt(thread, { now: input.now }),
+        wokeAt: resolveThreadListWokeAt(thread, { now: input.now }),
         isLast: false,
       });
     }
@@ -331,15 +331,15 @@ export function buildNotSoBoringSectionThreadItems(input: {
 }
 
 export function enhanceThreadListWithNotSoBoring(input: {
-  readonly upstreamItems: ReadonlyArray<ThreadListV2ListItem>;
+  readonly upstreamItems: ReadonlyArray<ThreadListRowItem>;
   readonly sections: ReadonlyArray<NotSoBoringClaimedSection>;
-  readonly builtSectionRowsByKey: ReadonlyMap<string, ThreadListV2ThreadListItem>;
+  readonly builtSectionRowsByKey: ReadonlyMap<string, ThreadListThreadRow>;
   readonly preferences: NotSoBoringPreferences;
   readonly loaded: boolean;
   readonly boringSidebarEnabled: boolean;
   readonly searching: boolean;
   readonly selectedThreadKey: string | null;
-}): ReadonlyArray<ThreadListV2ListItem | NotSoBoringListItem> {
+}): ReadonlyArray<ThreadListRowItem | NotSoBoringListItem> {
   if (input.searching || !input.preferences.enabled) return input.upstreamItems;
 
   const hasPinnedToggle = input.preferences.collapsiblePinnedEnabled;
@@ -350,22 +350,22 @@ export function enhanceThreadListWithNotSoBoring(input: {
     return input.upstreamItems;
   }
 
-  const pending: ThreadListV2ListItem[] = [];
-  const pinned: ThreadListV2ThreadListItem[] = [];
-  const rest: ThreadListV2ListItem[] = [];
+  const pending: ThreadListRowItem[] = [];
+  const pinned: ThreadListThreadRow[] = [];
+  const rest: ThreadListRowItem[] = [];
   for (const item of input.upstreamItems) {
-    if (item.type === "v2-pending") {
+    if (item.type === "list-pending") {
       pending.push(item);
       continue;
     }
-    if (item.type === "v2-thread" && item.item.pinned) {
+    if (item.type === "list-thread" && item.item.pinned) {
       pinned.push(item);
       continue;
     }
     rest.push(item);
   }
 
-  const result: Array<ThreadListV2ListItem | NotSoBoringListItem> = [...pending];
+  const result: Array<ThreadListRowItem | NotSoBoringListItem> = [...pending];
   let emittedTopShelf = false;
 
   if (hasPinnedToggle && pinned.length > 0) {
@@ -417,7 +417,7 @@ export function enhanceThreadListWithNotSoBoring(input: {
   if (
     !input.boringSidebarEnabled &&
     emittedTopShelf &&
-    rest[0]?.type === "v2-thread" &&
+    rest[0]?.type === "list-thread" &&
     !rest[0].item.snoozed &&
     rest[0].item.variant !== "slim"
   ) {
@@ -429,12 +429,12 @@ export function enhanceThreadListWithNotSoBoring(input: {
 
   for (let index = 0; index < rest.length; index += 1) {
     const item = rest[index]!;
-    if (sortFolderRows && item.type === "v2-project-folder") {
+    if (sortFolderRows && item.type === "list-project-folder") {
       result.push(item);
-      const folderRows: ThreadListV2ThreadListItem[] = [];
+      const folderRows: ThreadListThreadRow[] = [];
       while (index + 1 < rest.length) {
         const next = rest[index + 1];
-        if (next?.type !== "v2-thread" || next.item.variant !== "folder") break;
+        if (next?.type !== "list-thread" || next.item.variant !== "folder") break;
         folderRows.push(next);
         index += 1;
       }
@@ -458,7 +458,7 @@ export function enhanceThreadListWithNotSoBoring(input: {
       }
       continue;
     }
-    if (hasFullCards && item.type === "v2-thread" && item.item.variant === "folder") {
+    if (hasFullCards && item.type === "list-thread" && item.item.variant === "folder") {
       result.push({
         ...item,
         item: { ...item.item, variant: "card" },
@@ -469,9 +469,9 @@ export function enhanceThreadListWithNotSoBoring(input: {
   }
 
   return result.map((item, index) => {
-    if (item.type !== "v2-thread" && item.type !== "v2-pending") return item;
+    if (item.type !== "list-thread" && item.type !== "list-pending") return item;
     const next = result[index + 1];
-    const showTrailingDivider = next?.type === "v2-thread" || next?.type === "v2-pending";
+    const showTrailingDivider = next?.type === "list-thread" || next?.type === "list-pending";
     return item.showTrailingDivider === showTrailingDivider
       ? item
       : { ...item, showTrailingDivider };

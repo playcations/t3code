@@ -1,7 +1,7 @@
 import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
-import type { ThreadListV2ProjectFolders } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListProjectFolders } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { useMessages } from "gt-react-native";
@@ -9,11 +9,11 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedThreadKey } from "../../../lib/scopedEntities";
 import {
-  buildThreadListV2ListItems,
-  threadListV2LayoutTime,
-  type ThreadListV2ListItem,
-  type ThreadListV2ThreadListItem,
-} from "../threadListV2";
+  buildThreadListRowItems,
+  threadListLayoutTime,
+  type ThreadListRowItem,
+  type ThreadListThreadRow,
+} from "../threadList";
 import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,
@@ -48,7 +48,7 @@ export function useNotSoBoringSidebar(input: {
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly now: string;
   readonly boringSidebarEnabled: boolean;
-  readonly projectFolders?: ThreadListV2ProjectFolders | null;
+  readonly projectFolders?: ThreadListProjectFolders | null;
   readonly folderScopeByKey?: ReadonlyMap<string, HomeProjectScope>;
   readonly selectedThreadKey: string | null;
 }) {
@@ -68,7 +68,7 @@ export function useNotSoBoringSidebar(input: {
   const layoutTime = useMemo(
     () =>
       anyClaimEnabled
-        ? threadListV2LayoutTime({
+        ? threadListLayoutTime({
             threads: input.threads,
             now: input.now,
             searchQuery: input.searchQuery,
@@ -122,7 +122,7 @@ export function useNotSoBoringSidebar(input: {
 
   const snoozeLabelMinute = `${input.now.slice(0, 16)}:00.000Z`;
   const builtSectionRowsByKey = useMemo(() => {
-    const map = new Map<string, ThreadListV2ThreadListItem>();
+    const map = new Map<string, ThreadListThreadRow>();
     if (partitioned.sections.length === 0) return map;
     const sectionItems = buildNotSoBoringSectionThreadItems({
       sections: partitioned.sections,
@@ -131,7 +131,7 @@ export function useNotSoBoringSidebar(input: {
       now: layoutTime,
     });
     if (sectionItems.length === 0) return map;
-    const built = buildThreadListV2ListItems({
+    const built = buildThreadListRowItems({
       items: sectionItems,
       pendingTasks: [],
       snoozeLabelNow: snoozeLabelMinute,
@@ -145,7 +145,7 @@ export function useNotSoBoringSidebar(input: {
       resolve: messages,
     });
     for (const item of built) {
-      if (item.type === "v2-thread") {
+      if (item.type === "list-thread") {
         map.set(scopedThreadKey(item.item.thread.environmentId, item.item.thread.id), item);
       }
     }
@@ -185,8 +185,8 @@ export function useNotSoBoringSidebar(input: {
   );
 
   const enhanceListItems = (
-    upstreamItems: ReadonlyArray<ThreadListV2ListItem>,
-  ): ReadonlyArray<ThreadListV2ListItem | NotSoBoringListItem> =>
+    upstreamItems: ReadonlyArray<ThreadListRowItem>,
+  ): ReadonlyArray<ThreadListRowItem | NotSoBoringListItem> =>
     enhanceThreadListWithNotSoBoring({
       upstreamItems,
       sections: partitioned.sections,
