@@ -14,4 +14,6 @@ Conflicts and validation or build failures leave the current main and release in
 
 For manual conflict resolution, reconstruct the fork patch from the recorded nightly and apply it to the selected nightly. Do not merge raw upstream main or infer the patch base from Git ancestry: history preserves older unreleased commits, while the built tree follows the recorded nightly.
 
+Each release also carries `t3-code-web-….zip`, the web build of the same tree (without source maps) for the desktop app's **View → Use Custom Frontend…**. It is built before any private build file is written, so it uses the desktop app's bundled T3 Connect settings. Use it with a desktop app on the nightly named in the release notes, or a close one.
+
 The Preview signing key, Firebase client file, and public app connection settings are Actions secrets. The FCM sender service account stays outside CI. The signing fingerprint and initial upgrade-version floor are repository variables. Existing fork APKs can upgrade without uninstalling; Expo automatic updates remain disabled.

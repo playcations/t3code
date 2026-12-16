@@ -109,6 +109,11 @@ jobs:
           NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
         run: vp run check:changed "$NIGHTLY_SHA" --concurrency 2
 
+      # Before any private build file exists, so the bundle carries only public defaults.
+      - name: Build desktop custom frontend
+        working-directory: apps/web
+        run: vp build
+
       - name: Restore Android caches
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -225,12 +230,21 @@ jobs:
           (output/'SHA256SUMS.txt').write_text(f'{checksum}  {apk.name}\n')
           PY
 
+      - name: Package desktop custom frontend
+        run: |
+          test -s apps/web/dist/index.html
+          web="${FORK_ANDROID_APK_NAME%.apk}.zip"
+          web="t3-code-web-${web#t3-code-}"
+          (cd apps/web/dist && zip -qr -9 "$GITHUB_WORKSPACE/dist/fork-android/$web" . -x '*.map')
+          (cd dist/fork-android && sha256sum "$web" >> SHA256SUMS.txt)
+
       - name: Upload verified APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             dist/fork-android/*.apk
+            dist/fork-android/*.zip
             dist/fork-android/build-info.json
             dist/fork-android/SHA256SUMS.txt
           if-no-files-found: error
@@ -290,24 +304,28 @@ jobs:
         run: |
           cd release
           sha256sum --check SHA256SUMS.txt
+          web="${APK%.apk}.zip"
+          export WEB="t3-code-web-${web#t3-code-}"
+          test -s "$WEB"
           python3 - <<'PY'
           import json,os,pathlib
           metadata=json.loads(pathlib.Path('build-info.json').read_text())
           assert metadata['source']==os.environ['BUILT_SHA']
           assert metadata['version']==os.environ['VERSION']
           nightly=metadata['upstreamNightly']
-          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}`.\n\nUpstream nightly: [{nightly['tag']}]({nightly['url']}), source `{nightly['commit']}`. The fork's changes are applied on top of that published nightly.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nEnable project folders in **Settings → Labs → Boring sidebar (group by project)** and layer triage shelves, Working-with-folders, collapsible Pinned, or full cards in **Settings → Labs → Not-so-boring sidebar**. Mark unread and notification diagnostics are included. Firebase push delivery still requires a matching sender.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
+          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}`.\n\nUpstream nightly: [{nightly['tag']}]({nightly['url']}), source `{nightly['commit']}`. The fork's changes are applied on top of that published nightly.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nEnable project folders in **Settings → Labs → Boring sidebar (group by project)** and layer triage shelves, Working-with-folders, collapsible Pinned, or full cards in **Settings → Labs → Not-so-boring sidebar**. Mark unread and notification diagnostics are included. Firebase push delivery still requires a matching sender.\n\nDesktop: unzip **{os.environ['WEB']}**, then in the desktop app choose **View → Use Custom Frontend…**, select the unzipped folder and **Trust and Use**. Turn on the same Labs settings there. It matches desktop {nightly['tag']}; use it with that nightly or a close one. **View → Restore Bundled Frontend** switches back.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
           PY
           if gh release view "$TAG" --json targetCommitish > existing.json 2>/dev/null; then
             test "$(jq -r .targetCommitish existing.json)" = "$BUILT_SHA"
-            gh release upload "$TAG" "$APK" SHA256SUMS.txt build-info.json --clobber
+            gh release upload "$TAG" "$APK" "$WEB" SHA256SUMS.txt build-info.json --clobber
             gh release edit "$TAG" --draft=false --prerelease --title "Android Preview $VERSION" --notes-file notes.md
           else
-            gh release create "$TAG" "$APK" SHA256SUMS.txt build-info.json --target "$BUILT_SHA" --prerelease --title "Android Preview $VERSION" --notes-file notes.md
+            gh release create "$TAG" "$APK" "$WEB" SHA256SUMS.txt build-info.json --target "$BUILT_SHA" --prerelease --title "Android Preview $VERSION" --notes-file notes.md
           fi
           {
             echo "### Android Preview $VERSION"
             echo "[Download APK](https://github.com/$GH_REPO/releases/download/$TAG/$APK)"
+            echo "[Download desktop frontend](https://github.com/$GH_REPO/releases/download/$TAG/$WEB)"
             echo "[Release](https://github.com/$GH_REPO/releases/tag/$TAG)"
           } >> "$GITHUB_STEP_SUMMARY"
           echo 'published=true' >> "$GITHUB_OUTPUT"
