@@ -104,6 +104,10 @@ jobs:
           distribution: temurin
           java-version: "25"
 
+      # Validation runs the web browser tests next to changed web files.
+      - name: Install Chromium for web browser tests
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
       - name: Validate fork changes against the nightly
         env:
           NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
