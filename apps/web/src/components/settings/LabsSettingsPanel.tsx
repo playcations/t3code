@@ -42,6 +42,7 @@ import {
 } from "./useScopedSettings";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
+import { NotSoBoringSidebarSettings } from "../sidebar/notSoBoring/NotSoBoringSettings";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 
 /** Features still settling in. */
@@ -158,6 +159,7 @@ function BoringSidebarRow() {
       {settings.boringSidebarEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
+          <NotSoBoringSidebarSettings />
         </div>
       ) : null}
     </SettingsRow>

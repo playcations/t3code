@@ -8,6 +8,7 @@ import {
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
+  resolveThreadRequest,
 } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
@@ -100,11 +101,9 @@ export function resolveNotSoBoringInboxKind(
   thread: EnvironmentThreadShell,
   enabled: NotSoBoringInboxFlags,
 ): NotSoBoringInboxKind | null {
-  const status = resolveThreadListStatus(thread);
-  if (enabled.needsYou && (status === "approval" || status === "input" || status === "request")) {
-    return "needsYou";
-  }
+  if (enabled.needsYou && resolveThreadRequest(thread) !== null) return "needsYou";
   if (!hasUnseenCompletion(thread)) return null;
+  const status = resolveThreadListStatus(thread);
   if (enabled.failed && (status === "failed" || status === "limited")) return "failed";
   if (enabled.completed && status === "ready") return "completed";
   return null;

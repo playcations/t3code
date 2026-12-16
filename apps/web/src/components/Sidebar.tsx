@@ -307,6 +307,11 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import {
+  renderNotSoBoringPinnedHeader,
+  renderNotSoBoringShelves,
+} from "./sidebar/notSoBoring/NotSoBoringShelves";
+import { useNotSoBoringSidebar } from "./sidebar/notSoBoring/useNotSoBoringSidebar";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -565,6 +570,14 @@ function useSidebarThreads(input: {
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
+  const notSoBoring = useNotSoBoringSidebar({
+    foldersShown: folderGroups !== null,
+    visibleThreads: partition.visibleThreads,
+    pinnedThreads,
+    activeThreads,
+    draggableThreadKeys: partition.draggableThreadKeys,
+    routeThreadKey: routeRowThreadKey,
+  });
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -601,7 +614,11 @@ function useSidebarThreads(input: {
   const projectFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
+      : groupSidebarThreadsByProject(
+          notSoBoring.orderFolders(folderGroups),
+          notSoBoring.folderThreads,
+          keepEmpty,
+        ).map((folder) => {
           const collapsed = !resolveProjectExpanded(
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
@@ -626,7 +643,8 @@ function useSidebarThreads(input: {
           };
         });
   const orderedThreads = [
-    ...pinnedThreads,
+    ...notSoBoring.listedPinned,
+    ...notSoBoring.shelves.flatMap((shelf) => shelf.threads),
     ...(projectFolders === null
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
@@ -646,6 +664,8 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    draggableThreadKeys: notSoBoring.draggableThreadKeys,
+    notSoBoring,
     threads,
     searchableThreads: [
       ...pinnedThreads,
@@ -1396,6 +1416,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const {
     pinnedThreads,
+    notSoBoring,
     draggableThreadKeys,
     activeThreads,
     workingThreads,
@@ -2448,7 +2469,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
-    const pinnedRows = rowsOf(pinnedThreads, "pinned");
+    const pinnedRows = rowsOf(notSoBoring.listedPinned, "pinned");
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
     const activeRows = rowsOf(activeThreads, "active");
@@ -3908,7 +3929,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
-                          ? folderRowsMultiline
+                          ? folderRowsMultiline || notSoBoring.fullCardsInFolders
                             ? "folder-multiline"
                             : "folder"
                           : isCard
@@ -4198,6 +4219,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       switch (item.marker) {
                         case "pinned-header":
                           items.push(
+                            renderNotSoBoringPinnedHeader(notSoBoring),
                             <SidebarDragBoundary
                               key="pinned-header"
                               marker="pinned-header"
@@ -4216,6 +4238,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               visible={from !== null}
                               isDropTarget={dragTargetSection === "active"}
                             />,
+                            ...renderNotSoBoringShelves(notSoBoring, (thread) =>
+                              renderThreadRow(thread, "working"),
+                            ),
                           );
                           break;
                         case "active-placeholder":
