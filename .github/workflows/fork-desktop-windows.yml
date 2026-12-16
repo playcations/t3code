@@ -1,0 +1,156 @@
+name: Fork Windows Desktop
+
+# Called by fork-android-preview.yml. The installer's update feed is this fork, so the
+# desktop update button follows fork nightlies instead of upstream releases.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        required: true
+        type: string
+      nightly_tag:
+        required: true
+        type: string
+    secrets:
+      FORK_ANDROID_PUBLIC_ENV:
+        required: true
+    outputs:
+      version:
+        value: ${{ jobs.build.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned Windows x64 installer
+    if: github.repository == 'playcations/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      RUST_TARGET: x86_64-pc-windows-msvc
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.sha }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Make room for the desktop build
+        run: sudo rm -rf /usr/share/dotnet /usr/local/share/boost /opt/ghc /usr/local/lib/android
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+
+      # Same version as the upstream nightly, so a server on that nightly sees no version skew.
+      - name: Resolve the nightly version
+        id: version
+        env:
+          NIGHTLY_TAG: ${{ inputs.nightly_tag }}
+        run: |
+          version="${NIGHTLY_TAG#nightly-}"
+          version="${version#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+$ ]]
+          node scripts/update-release-package-versions.ts "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache resource monitor
+        id: resource_monitor
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/${{ env.RUST_TARGET }}/release/t3-resource-monitor.exe
+          key: fork-desktop-resource-monitor-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: ${{ env.RUST_TARGET }}
+
+      - name: Install cargo-xwin
+        if: steps.resource_monitor.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-xwin@0.23.1
+
+      - name: Build resource monitor
+        if: steps.resource_monitor.outputs.cache-hit != 'true'
+        run: cargo xwin build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "$RUST_TARGET"
+
+      # Only the public T3 Connect values; the secret may also hold tokens the app must not carry.
+      - name: Write public T3 Connect config
+        env:
+          PUBLIC_ENV: ${{ secrets.FORK_ANDROID_PUBLIC_ENV }}
+        run: |
+          python3 - <<'PY'
+          import os,pathlib,re
+          aliases={
+            'T3CODE_CLERK_PUBLISHABLE_KEY':['T3CODE_CLERK_PUBLISHABLE_KEY','VITE_CLERK_PUBLISHABLE_KEY','EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY'],
+            'T3CODE_CLERK_JWT_TEMPLATE':['T3CODE_CLERK_JWT_TEMPLATE','VITE_CLERK_JWT_TEMPLATE','EXPO_PUBLIC_CLERK_JWT_TEMPLATE'],
+            'T3CODE_CLERK_CLI_OAUTH_CLIENT_ID':['T3CODE_CLERK_CLI_OAUTH_CLIENT_ID','VITE_CLERK_CLI_OAUTH_CLIENT_ID'],
+            'T3CODE_RELAY_URL':['T3CODE_RELAY_URL','VITE_T3CODE_RELAY_URL'],
+          }
+          source={}
+          for line in os.environ['PUBLIC_ENV'].splitlines():
+              match=re.match(r'\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$',line)
+              if match:source[match[1]]=match[2].strip().strip('"\'')
+          picked={key:next((source[n] for n in names if source.get(n)),'') for key,names in aliases.items()}
+          missing=[key for key in ['T3CODE_CLERK_PUBLISHABLE_KEY','T3CODE_CLERK_JWT_TEMPLATE','T3CODE_RELAY_URL'] if not picked[key]]
+          if missing:print('::warning::T3 Connect is off in this build; missing '+', '.join(missing))
+          env=pathlib.Path('.env.local')
+          env.write_text(''.join(f'{key}={value}\n' for key,value in picked.items() if value))
+          env.chmod(0o600)
+          PY
+
+      - name: Build installer
+        env:
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+          VERSION: ${{ steps.version.outputs.version }}
+        run: vp run dist:desktop:artifact --platform win --target nsis --arch x64 --build-version "$VERSION" --verbose
+
+      - name: Verify and package installer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILT_SHA: ${{ inputs.sha }}
+        run: |
+          exe="T3-Code-$VERSION-x64.exe"
+          test -s "release/$exe" && test -s "release/$exe.blockmap"
+          grep -qxF "version: $VERSION" release/nightly.yml
+          grep -qF "path: $exe" release/nightly.yml
+          7z e -so "release/$exe" '$PLUGINSDIR/app-64.7z' > "$RUNNER_TEMP/app-64.7z"
+          7z e -so "$RUNNER_TEMP/app-64.7z" resources/app-update.yml > "$RUNNER_TEMP/app-update.yml"
+          grep -qxF "owner: ${GITHUB_REPOSITORY%/*}" "$RUNNER_TEMP/app-update.yml"
+          grep -qxF "repo: ${GITHUB_REPOSITORY#*/}" "$RUNNER_TEMP/app-update.yml"
+          mkdir -p dist/fork-desktop
+          cp "release/$exe" "release/$exe.blockmap" release/nightly.yml dist/fork-desktop/
+          cd dist/fork-desktop
+          sha256sum "$exe" "$exe.blockmap" nightly.yml > SHA256SUMS.txt
+          printf '{"version":"%s","source":"%s","exe":"%s"}\n' "$VERSION" "$BUILT_SHA" "$exe" > build-info.json
+
+      - name: Upload installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fork-desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/fork-desktop/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Remove public config file
+        if: always()
+        run: rm -f .env.local

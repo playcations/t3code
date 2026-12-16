@@ -40,6 +40,7 @@ const mobileWorkflows = [
   "workflows/mobile-eas-production-build.yml",
   "workflows/mobile-nitro-cd.yml",
   "workflows/fork-android-preview.yml",
+  "workflows/fork-desktop-windows.yml",
 ];
 
 test("fork Android signing runs only on the fork's main and publishes without build secrets", () => {
@@ -52,9 +53,27 @@ test("fork Android signing runs only on the fork's main and publishes without bu
   );
   assert.match(build, /^ {6}contents: read$/m);
   assert.doesNotMatch(publish, /secrets\.|actions\/checkout|setup-ci-deps|gradlew/);
-  assert.match(publish, /^ {4}needs: \[prepare, build\]$/m);
+  assert.match(publish, /^ {4}needs: \[prepare, build, desktop\]$/m);
   assert.match(publish, /sha256sum --check SHA256SUMS\.txt/);
   assert.doesNotMatch(workflow, /FCM_SERVICE_ACCOUNT|FIREBASE_SERVICE_ACCOUNT/);
+});
+
+test("the fork Windows desktop build gets only the public app config", () => {
+  const { desktop } = jobs("workflows/fork-android-preview.yml");
+  assert.match(
+    desktop,
+    /github\.repository == 'playcations\/t3code' && github\.ref == 'refs\/heads\/main'/,
+  );
+  assert.match(desktop, /^ {6}contents: read$/m);
+  assert.doesNotMatch(desktop, /secrets: inherit/);
+  const passed = [...desktop.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]);
+  assert.deepEqual(passed, ["FORK_ANDROID_PUBLIC_ENV"]);
+  const { build } = jobs("workflows/fork-desktop-windows.yml");
+  assert.match(build, /^ {6}contents: read$/m);
+  assert.doesNotMatch(
+    read("workflows/fork-desktop-windows.yml"),
+    /^ {2}(?:push|pull_request|schedule)/m,
+  );
 });
 
 for (const path of mobileWorkflows) {

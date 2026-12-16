@@ -4,8 +4,9 @@ run-name: Android Preview from ${{ github.sha }}
 on:
   push:
     branches: [main]
+  # Upstream publishes nightlies every few hours; a run with no new nightly stops after prepare.
   schedule:
-    - cron: "17 11 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -259,9 +260,22 @@ jobs:
         if: always()
         run: rm -f .env.local apps/mobile/android/app/debug.keystore apps/mobile/android/app/google-services.json "$RUNNER_TEMP/fork-android/preview.keystore" "$RUNNER_TEMP/fork-android/google-services.json"
 
+  desktop:
+    name: Build Windows desktop
+    needs: prepare
+    if: github.repository == 'playcations/t3code' && github.ref == 'refs/heads/main' && needs.prepare.outputs.ready == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fork-desktop-windows.yml
+    with:
+      sha: ${{ needs.prepare.outputs.sha }}
+      nightly_tag: ${{ needs.prepare.outputs.nightly_tag }}
+    secrets:
+      FORK_ANDROID_PUBLIC_ENV: ${{ secrets.FORK_ANDROID_PUBLIC_ENV }}
+
   publish:
-    name: Publish APK prerelease
-    needs: [prepare, build]
+    name: Publish APK and desktop prereleases
+    needs: [prepare, build, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -277,6 +291,12 @@ jobs:
         with:
           name: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
           path: release
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fork-desktop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: desktop
 
       - name: Check main has not moved
         id: current
@@ -295,6 +315,46 @@ jobs:
             core.setOutput('ready', String(ready));
             if (!ready) core.warning('Main changed during the build. Skipping this candidate; a later run will retry.');
 
+      # Before the APK, so an APK release for a commit means everything for it was published.
+      # Tagged with the upstream nightly version, so desktop updaters read it from releases.atom
+      # (which skips the android-preview tags) or from the update-feed pointer below.
+      - name: Publish desktop nightly
+        id: desktop
+        if: steps.current.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.desktop.outputs.version }}
+          NIGHTLY_TAG: ${{ needs.prepare.outputs.nightly_tag }}
+        run: |
+          cd desktop
+          sha256sum --check SHA256SUMS.txt
+          test "$(jq -r .source build-info.json)" = "$BUILT_SHA"
+          test "$(jq -r .version build-info.json)" = "$VERSION"
+          exe="T3-Code-$VERSION-x64.exe"
+          tag="v$VERSION"
+          printf '%s\n' \
+            "Automatically built from \`$BUILT_SHA\` on upstream nightly [$NIGHTLY_TAG](https://github.com/pingdotgg/t3code/releases/tag/$NIGHTLY_TAG), with this fork's changes applied." \
+            "" \
+            "Unsigned Windows x64 installer, so SmartScreen asks before the first run. It installs in place of an existing T3 Code app, and its update button then follows this fork's nightlies. The WSL backend is not included." \
+            > notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$exe" "$exe.blockmap" --clobber
+            gh release upload "$tag" nightly.yml --clobber
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$BUILT_SHA" -F force=true > /dev/null
+            gh release edit "$tag" --draft=false --prerelease --latest=false --notes-file notes.md
+          else
+            gh release create "$tag" "$exe" "$exe.blockmap" nightly.yml --target "$BUILT_SHA" --prerelease --latest=false --title "T3 Code (Fork) $VERSION" --notes-file notes.md
+          fi
+          gh api "repos/$GH_REPO/releases/tags/$tag" --jq '{tag_name, name, body}' > nightly.json
+          gh release view update-feed > /dev/null 2>&1 || gh release create update-feed --prerelease --latest=false --title "Update feed" --notes "Points desktop updaters at the newest fork nightly. Nothing to install here."
+          gh release upload update-feed nightly.json --clobber
+          {
+            echo "### Windows desktop $VERSION"
+            echo "[Download installer](https://github.com/$GH_REPO/releases/download/$tag/$exe)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Publish immutable prerelease
         id: release
         if: steps.current.outputs.ready == 'true'
@@ -305,6 +365,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           TAG: ${{ needs.build.outputs.tag }}
           APK: ${{ needs.build.outputs.apk }}
+          DESKTOP_VERSION: ${{ needs.desktop.outputs.version }}
         run: |
           cd release
           sha256sum --check SHA256SUMS.txt
@@ -317,7 +378,7 @@ jobs:
           assert metadata['source']==os.environ['BUILT_SHA']
           assert metadata['version']==os.environ['VERSION']
           nightly=metadata['upstreamNightly']
-          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}`.\n\nUpstream nightly: [{nightly['tag']}]({nightly['url']}), source `{nightly['commit']}`. The fork's changes are applied on top of that published nightly.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nEnable project folders in **Settings → Labs → Boring sidebar (group by project)** and layer triage shelves, Working-with-folders, collapsible Pinned, or full cards in **Settings → Labs → Not-so-boring sidebar**. Mark unread and notification diagnostics are included. Firebase push delivery still requires a matching sender.\n\nDesktop: unzip **{os.environ['WEB']}**, then in the desktop app choose **View → Use Custom Frontend…**, select the unzipped folder and **Trust and Use**. Turn on the same Labs settings there. It matches desktop {nightly['tag']}; use it with that nightly or a close one. **View → Restore Bundled Frontend** switches back.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
+          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}`.\n\nUpstream nightly: [{nightly['tag']}]({nightly['url']}), source `{nightly['commit']}`. The fork's changes are applied on top of that published nightly.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nEnable project folders in **Settings → Labs → Boring sidebar (group by project)** and layer triage shelves, Working-with-folders, collapsible Pinned, or full cards in **Settings → Labs → Not-so-boring sidebar**. Mark unread and notification diagnostics are included. Firebase push delivery still requires a matching sender.\n\nWindows: install **T3 Code (Fork) {os.environ['DESKTOP_VERSION']}** from [its release](https://github.com/{os.environ['GH_REPO']}/releases/tag/v{os.environ['DESKTOP_VERSION']}); its update button follows this fork's nightlies. Other desktops: unzip **{os.environ['WEB']}**, then in the desktop app choose **View → Use Custom Frontend…**, select the unzipped folder and **Trust and Use**. Turn on the same Labs settings there. It matches desktop {nightly['tag']}; use it with that nightly or a close one. **View → Restore Bundled Frontend** switches back.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
           PY
           if gh release view "$TAG" --json targetCommitish > existing.json 2>/dev/null; then
             test "$(jq -r .targetCommitish existing.json)" = "$BUILT_SHA"
@@ -369,18 +430,19 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           DELETE_ARTIFACT: ${{ steps.release.outcome == 'success' || steps.current.outputs.ready == 'false' }}
-          ARTIFACT_NAME: fork-android-${{ github.run_id }}-${{ github.run_attempt }}
+          RUN_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}
         with:
           script: |
             if (process.env.DELETE_ARTIFACT === 'true') {
               const { data } = await github.rest.actions.listWorkflowRunArtifacts({ ...context.repo, run_id: context.runId, per_page: 100 });
               for (const artifact of data.artifacts) {
-                if (artifact.name !== process.env.ARTIFACT_NAME || artifact.expired) continue;
+                const names = ['fork-android', 'fork-desktop'].map(prefix => prefix + process.env.RUN_SUFFIX);
+                if (!names.includes(artifact.name) || artifact.expired) continue;
                 try { await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id: artifact.id }); }
                 catch (error) { if (error.status !== 404) core.warning(`Could not delete artifact ${artifact.id}: ${error.message}`); }
               }
             }
-            const prefixes = ['fork-android-', 'pnpm-full-', 'pnpm-verified-', 'vite-plus-home-'];
+            const prefixes = ['fork-android-', 'fork-desktop-', 'pnpm-full-', 'pnpm-verified-', 'vite-plus-home-'];
             const caches = [];
             for (let page = 1; ; page++) {
               const { data } = await github.rest.actions.getActionsCacheList({ ...context.repo, per_page: 100, page, sort: 'created_at', direction: 'desc' });
@@ -399,7 +461,7 @@ jobs:
 
   report:
     name: Report nightly sync result
-    needs: [prepare, build, publish]
+    needs: [prepare, build, desktop, publish]
     if: always() && !cancelled() && github.repository == 'playcations/t3code' && (needs.prepare.result == 'failure' || needs.prepare.outputs.is_sync == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -413,6 +475,7 @@ jobs:
         env:
           PREPARE_RESULT: ${{ needs.prepare.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          DESKTOP_RESULT: ${{ needs.desktop.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           SYNC_STATUS: ${{ needs.prepare.outputs.status }}
           NIGHTLY_TAG: ${{ needs.prepare.outputs.nightly_tag }}
@@ -427,7 +490,7 @@ jobs:
         with:
           script: |
             const env = process.env;
-            const failed = [env.PREPARE_RESULT, env.BUILD_RESULT, env.PUBLISH_RESULT].includes('failure');
+            const failed = [env.PREPARE_RESULT, env.BUILD_RESULT, env.DESKTOP_RESULT, env.PUBLISH_RESULT].includes('failure');
             const complete = env.SYNC_STATUS === 'no-change' || (env.PUBLISHED === 'true' && env.PROMOTED === 'true');
             if (!failed && !complete) return;
             const title = 'Upstream nightly sync needs attention';
@@ -451,7 +514,7 @@ jobs:
               '',
               `Nightly source: \`${env.NIGHTLY_SHA || 'not resolved'}\`. Fork base: \`${env.BASE_SHA || 'not resolved'}\`.`,
               `Candidate: \`${env.BUILT_SHA || 'not created'}\`.`,
-              `Prepare: ${env.PREPARE_RESULT}; build: ${env.BUILD_RESULT}; publish: ${env.PUBLISH_RESULT}.`,
+              `Prepare: ${env.PREPARE_RESULT}; Android: ${env.BUILD_RESULT}; Windows: ${env.DESKTOP_RESULT}; publish: ${env.PUBLISH_RESULT}.`,
               '',
               conflicts.length ? `Conflicting files:\n${conflicts.map(file => `- \`${file.replaceAll('`', '\\`')}\``).join('\n')}` : 'See the workflow logs for the failed check.',
               '',
