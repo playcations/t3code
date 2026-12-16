@@ -173,8 +173,6 @@ export function partitionNotSoBoringThreads(input: {
     readonly projectId: ProjectId;
   }> | null;
   readonly searchQuery: string;
-  readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
-  readonly snoozeEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly now: string;
   readonly boringSidebarEnabled: boolean;
@@ -218,8 +216,6 @@ export function partitionNotSoBoringThreads(input: {
     now: input.now,
     environmentId: input.environmentId,
     scopedProjectKeys,
-    settlementEnvironmentIds: input.settlementEnvironmentIds,
-    snoozeEnvironmentIds: input.snoozeEnvironmentIds,
     queuedThreadKeys: input.queuedThreadKeys.size ? input.queuedThreadKeys : undefined,
     workingShelfEnabled: claimWorking,
     sortActiveBySend: input.boringSidebarEnabled,

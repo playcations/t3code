@@ -380,7 +380,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
     searchQuery: props.searchQuery,
-    settlementEnvironmentIds,
     snoozeEnvironmentIds,
     queuedThreadKeys,
     now,

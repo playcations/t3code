@@ -43,7 +43,6 @@ export function useNotSoBoringSidebar(input: {
     readonly projectId: ProjectId;
   }> | null;
   readonly searchQuery: string;
-  readonly settlementEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly snoozeEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly now: string;
@@ -92,8 +91,6 @@ export function useNotSoBoringSidebar(input: {
         environmentId: input.environmentId,
         projectRefs: input.projectRefs,
         searchQuery: input.searchQuery,
-        settlementEnvironmentIds: input.settlementEnvironmentIds,
-        snoozeEnvironmentIds: input.snoozeEnvironmentIds,
         queuedThreadKeys: input.queuedThreadKeys,
         now: layoutTime,
         boringSidebarEnabled: input.boringSidebarEnabled,
@@ -108,8 +105,6 @@ export function useNotSoBoringSidebar(input: {
       input.environmentId,
       input.projectRefs,
       input.searchQuery,
-      input.settlementEnvironmentIds,
-      input.snoozeEnvironmentIds,
       input.queuedThreadKeys,
       layoutTime,
       input.boringSidebarEnabled,
