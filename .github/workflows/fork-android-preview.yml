@@ -400,7 +400,8 @@ jobs:
   report:
     name: Report nightly sync result
     needs: [prepare, build, publish]
-    if: always() && !cancelled() && github.repository == 'playcations/t3code' && (needs.prepare.result == 'failure' || needs.prepare.outputs.is_sync == 'true')
+    # Every main run: the open issue is what the owner's sidebar shows as a failing fork CI.
+    if: always() && !cancelled() && github.repository == 'playcations/t3code' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -415,6 +416,7 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
           SYNC_STATUS: ${{ needs.prepare.outputs.status }}
+          IS_SYNC: ${{ needs.prepare.outputs.is_sync }}
           NIGHTLY_TAG: ${{ needs.prepare.outputs.nightly_tag }}
           NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
           BASE_SHA: ${{ needs.prepare.outputs.base }}
@@ -428,12 +430,17 @@ jobs:
           script: |
             const env = process.env;
             const failed = [env.PREPARE_RESULT, env.BUILD_RESULT, env.PUBLISH_RESULT].includes('failure');
-            const complete = env.SYNC_STATUS === 'no-change' || (env.PUBLISHED === 'true' && env.PROMOTED === 'true');
-            if (!failed && !complete) return;
             const title = 'Upstream nightly sync needs attention';
             const label = 'nightly-sync';
             const { data: issues } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: label, per_page: 100 });
             const issue = issues.find(item => !item.pull_request && item.title === title);
+            let complete = env.PUBLISHED === 'true' && (env.IS_SYNC !== 'true' || env.PROMOTED === 'true');
+            // A run with nothing to build has recovered only if main's commit already has a release.
+            if (issue && !failed && !complete && env.SYNC_STATUS === 'no-change') {
+              const { data: releases } = await github.rest.repos.listReleases({ ...context.repo, per_page: 30 });
+              complete = releases.some(release => release.tag_name.startsWith('android-preview-') && release.target_commitish === env.BASE_SHA);
+            }
+            if (!failed && !complete) return;
             if (complete) {
               if (issue) {
                 await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number, body: `Nightly sync recovered. ${env.RELEASE_URL || 'The latest published nightly is already current.'}` });
@@ -447,7 +454,9 @@ jobs:
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
               '<!-- fork-nightly-sync -->',
-              `The automatic update to **${env.NIGHTLY_TAG || 'the latest published nightly'}** did not complete.`,
+              env.IS_SYNC === 'true' || !env.BUILT_SHA
+                ? `The automatic update to **${env.NIGHTLY_TAG || 'the latest published nightly'}** did not complete.`
+                : `The build of main on **${env.NIGHTLY_TAG}** did not complete.`,
               '',
               `Nightly source: \`${env.NIGHTLY_SHA || 'not resolved'}\`. Fork base: \`${env.BASE_SHA || 'not resolved'}\`.`,
               `Candidate: \`${env.BUILT_SHA || 'not created'}\`.`,
