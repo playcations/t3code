@@ -1,6 +1,6 @@
 # Fork Android releases
 
-Push to this fork's `main` or use **Fork Android Preview → Run workflow** to build an APK. The same workflow checks for a new upstream nightly every hour, so each upstream nightly gets a fork build; a check with no new nightly stops before building.
+Push to this fork's `main` or use **Fork Android Preview → Run workflow** to build an APK. Each new upstream nightly gets a fork build. GitHub does not reliably run scheduled workflows on forks (this fork's schedule stopped in December 2026), so the owner's machine runs `t3code-fork-nightly-trigger.timer` (systemd user timer, `~/.local/bin/t3code-fork-nightly-trigger`): every 15 minutes it compares upstream's newest published nightly with `.github/fork-nightly.json` on `main` and dispatches this workflow once per new nightly, skipping while a run is queued or in progress. A failed run is not retried for the same nightly. The workflow's six-hourly schedule is only a backup. Keep fork schedules rare: GitHub disables Actions on forks it considers wasteful.
 
 Builds follow the newest **published nightly release** in `pingdotgg/t3code`, selected by publication time. They do not follow unreleased `upstream/main` commits. `.github/fork-nightly.json` records the exact nightly tag and source commit.
 

@@ -4,9 +4,10 @@ run-name: Android Preview from ${{ github.sha }}
 on:
   push:
     branches: [main]
-  # Upstream publishes nightlies every few hours; a run with no new nightly stops after prepare.
+  # GitHub stopped firing this fork's schedule; a timer on the owner's machine dispatches each
+  # new nightly (FORK_ANDROID.md). Kept slow so it can't add to fork compute if GitHub resumes it.
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions:
