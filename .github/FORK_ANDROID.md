@@ -4,7 +4,7 @@ Push to this fork's `main` or use **Fork Android Preview → Run workflow** to b
 
 Builds follow the newest **published nightly release** in `pingdotgg/t3code`, selected by publication time. They do not follow unreleased `upstream/main` commits. `.github/fork-nightly.json` records the exact nightly tag and source commit.
 
-The fork owns `.github`: its CI configuration is retained during synchronization. Updating upstream CI definitions is a manual maintenance task. This avoids granting automation a personal token with permission to rewrite workflows; application code still follows the published nightly plus the fork's changes.
+The fork owns `.github`: its CI configuration is retained during synchronization. Updating upstream CI definitions is a manual maintenance task. Upstream workflows the fork does not run are deleted. The few that remain (`ci`, `release`, `release-desktop`, `publish-aur`, `mobile-nitro-cd`, `desktop-macos-preview-publish`) stay disabled in the Actions tab: Knip counts a script as used only when a workflow runs it, and upstream tests read two of them, so deleting them fails every sync's validation. This avoids granting automation a personal token with permission to rewrite workflows; application code still follows the published nightly plus the fork's changes.
 
 The workflow reapplies the fork's tree changes relative to that recorded nightly onto the new release. It validates and builds a temporary candidate, publishes the verified APK, then fast-forwards `main` only if nobody changed it during the build. It never force-pushes `main`. Ordinary pushes and scheduled syncs share a concurrency group.
 
