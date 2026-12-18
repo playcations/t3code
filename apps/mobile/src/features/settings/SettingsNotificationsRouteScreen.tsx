@@ -45,7 +45,6 @@ import { requestAgentNotificationPermission } from "../agent-awareness/notificat
 import {
   agentAwarenessNotificationsReady,
   getAgentAwarenessRegistrationStatus,
-  getAgentAwarenessRegistrationDiagnostics,
   refreshAgentAwarenessRegistration,
   subscribeAgentAwarenessRegistrationStatus,
   updateAgentAwarenessRegistrationPreferences,
@@ -67,7 +66,7 @@ import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
-import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { copyNotificationDiagnostics } from "../agent-awareness/notificationDiagnostics";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
 import { openAccount } from "../layout/account-presentation";
 
@@ -334,11 +333,8 @@ function ConfiguredSettingsNotificationsRouteScreen() {
     setSavingOnlyWhenNeeded(false);
   };
 
-  const copyNotificationDiagnostics = async () => {
-    const copied = await tryCopyTextWithHaptic(
-      JSON.stringify(getAgentAwarenessRegistrationDiagnostics(), null, 2),
-      { target: "notification diagnostics" },
-    );
+  const copyDiagnostics = async () => {
+    const copied = await copyNotificationDiagnostics();
     Dialog.alert(
       gt`Notification diagnostics`,
       copied ? gt`Copied` : gt`Could not copy diagnostics.`,
@@ -673,7 +669,7 @@ function ConfiguredSettingsNotificationsRouteScreen() {
           <SettingsRow
             icon="doc.on.doc"
             label={gt`Copy notification diagnostics`}
-            onPress={() => void copyNotificationDiagnostics()}
+            onPress={() => void copyDiagnostics()}
           />
         </SettingsSection>
       </ScrollView>

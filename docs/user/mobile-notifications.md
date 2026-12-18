@@ -19,4 +19,4 @@ Get push alerts, Live Activities, and home-screen widgets on iOS and Android whe
 - Ordinary alerts are muted while the mobile app is in the foreground, though viewing a thread on another device does not silence your phone.
 - Force-stopping T3 Code in Android system Settings pauses push delivery until you reopen the app.
 
-If permission is granted but registration fails, use **Settings → Notifications → Copy notification diagnostics** when asking for help. The report omits push tokens and account credentials.
+If permission is granted but registration fails, use **Settings → Notifications → Copy notification diagnostics** when asking for help. The report omits account credentials. On Android it includes this phone's push token, device ID and account ID so a personal notification sender can reach it, so share it only with your own setup.
