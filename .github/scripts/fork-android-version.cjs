@@ -1,7 +1,6 @@
 const { execFileSync } = require("node:child_process");
 const { appendFileSync, readFileSync } = require("node:fs");
 
-const PACKAGE = "com.t3tools.t3code.preview";
 const MAX_VERSION_CODE = 2_100_000_000;
 
 function nightlyVersion({ baseVersion, date, previousCode, floor, runNumber, attempt }) {
@@ -22,58 +21,56 @@ function nightlyVersion({ baseVersion, date, previousCode, floor, runNumber, att
     version: `${baseVersion}-nightly.${day}.${runNumber}.${attempt}`,
     versionCode,
     apk: `t3-code-nightly-${day}-${runNumber}-${attempt}.apk`,
-    tag: `android-preview-${day}-${runNumber}-${attempt}`,
   };
 }
 
-async function previousVersionCode(repository) {
-  const releases = JSON.parse(
-    execFileSync("gh", ["api", `repos/${repository}/releases?per_page=100`], { encoding: "utf8" }),
+// Each release's notes end with this hidden marker, written by the publish job.
+const VERSION_CODE_MARKER = /<!-- android-version-code: (\d+) -->/;
+
+function latestVersionCode(releases) {
+  return Math.max(
+    0,
+    ...releases
+      .filter((entry) => !entry.draft)
+      .map((entry) => Number(VERSION_CODE_MARKER.exec(entry.body ?? "")?.[1] ?? 0)),
   );
-  const published = releases
-    .filter((entry) => !entry.draft)
-    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
-  for (const release of published) {
-    const asset = release.assets.find((entry) => entry.name === "build-info.json");
-    if (!asset) continue;
-    const response = await fetch(asset.browser_download_url, {
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) throw new Error("Could not read the previous APK metadata");
-    const metadata = await response.json();
-    if (metadata.package !== PACKAGE) continue;
-    if (!Number.isSafeInteger(metadata.versionCode) || metadata.versionCode < 1)
-      throw new Error("The previous APK has an invalid version code");
-    return metadata.versionCode;
-  }
-  return 0;
 }
 
 if (require.main === module) {
-  (async () => {
+  try {
     const source = readFileSync("apps/mobile/app.config.ts", "utf8");
     const baseVersion = /version: repoEnv\.T3CODE_MOBILE_VERSION \?\? "([^"]+)"/.exec(source)?.[1];
     const next = nightlyVersion({
       baseVersion,
       date: new Date().toISOString().slice(0, 10),
-      previousCode: await previousVersionCode(process.env.GITHUB_REPOSITORY),
+      previousCode: latestVersionCode(
+        JSON.parse(
+          execFileSync(
+            "gh",
+            ["api", `repos/${process.env.GITHUB_REPOSITORY}/releases?per_page=100`],
+            {
+              encoding: "utf8",
+            },
+          ),
+        ),
+      ),
       floor: Number(process.env.VERSION_CODE_FLOOR),
       runNumber: Number(process.env.GITHUB_RUN_NUMBER),
       attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     });
     appendFileSync(
       process.env.GITHUB_ENV,
-      `T3CODE_MOBILE_VERSION=${next.version}\nFORK_ANDROID_VERSION_CODE=${next.versionCode}\nFORK_ANDROID_APK_NAME=${next.apk}\nFORK_ANDROID_TAG=${next.tag}\n`,
+      `T3CODE_MOBILE_VERSION=${next.version}\nFORK_ANDROID_VERSION_CODE=${next.versionCode}\nFORK_ANDROID_APK_NAME=${next.apk}\n`,
     );
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      `version=${next.version}\nversion_code=${next.versionCode}\napk=${next.apk}\ntag=${next.tag}\n`,
+      `version=${next.version}\nversion_code=${next.versionCode}\napk=${next.apk}\n`,
     );
     console.log(`Building ${next.version} (${next.versionCode})`);
-  })().catch((error) => {
+  } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
-  });
+  }
 }
 
-module.exports = { nightlyVersion };
+module.exports = { latestVersionCode, nightlyVersion };

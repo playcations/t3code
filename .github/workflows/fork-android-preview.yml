@@ -70,7 +70,6 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       version_code: ${{ steps.version.outputs.version_code }}
       apk: ${{ steps.version.outputs.apk }}
-      tag: ${{ steps.version.outputs.tag }}
     env:
       APP_VARIANT: preview
       T3CODE_MOBILE_UPDATES_ENABLED: "0"
@@ -277,7 +276,7 @@ jobs:
       FORK_ANDROID_PUBLIC_ENV: ${{ secrets.FORK_ANDROID_PUBLIC_ENV }}
 
   publish:
-    name: Publish APK and desktop prereleases
+    name: Publish nightly release
     needs: [prepare, build, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -319,86 +318,67 @@ jobs:
             core.setOutput('ready', String(ready));
             if (!ready) core.warning('Main changed during the build. Skipping this candidate; a later run will retry.');
 
-      # Before the APK, so an APK release for a commit means everything for it was published.
-      # Tagged with the upstream nightly version, so desktop updaters read it from releases.atom
-      # (which skips the android-preview tags) or from the update-feed pointer below.
-      - name: Publish desktop nightly
-        id: desktop
-        if: steps.current.outputs.ready == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BUILT_SHA: ${{ needs.prepare.outputs.sha }}
-          VERSION: ${{ needs.desktop.outputs.version }}
-          NIGHTLY_TAG: ${{ needs.prepare.outputs.nightly_tag }}
-        run: |
-          cd desktop
-          sha256sum --check SHA256SUMS.txt
-          test "$(jq -r .source build-info.json)" = "$BUILT_SHA"
-          test "$(jq -r .version build-info.json)" = "$VERSION"
-          exe="T3-Code-$VERSION-x64.exe"
-          tag="v$VERSION"
-          printf '%s\n' \
-            "Automatically built from \`$BUILT_SHA\` on upstream nightly [$NIGHTLY_TAG](https://github.com/pingdotgg/t3code/releases/tag/$NIGHTLY_TAG), with this fork's changes applied." \
-            "" \
-            "Unsigned Windows x64 installer, so SmartScreen asks before the first run. It installs in place of an existing T3 Code app, and its update button then follows this fork's nightlies. The WSL backend is not included." \
-            > notes.md
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" "$exe" "$exe.blockmap" --clobber
-            gh release upload "$tag" nightly.yml --clobber
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$BUILT_SHA" -F force=true > /dev/null
-            gh release edit "$tag" --draft=false --prerelease --latest=false --notes-file notes.md
-          else
-            gh release create "$tag" "$exe" "$exe.blockmap" nightly.yml --target "$BUILT_SHA" --prerelease --latest=false --title "T3 Code (Fork) $VERSION" --notes-file notes.md
-          fi
-          gh api "repos/$GH_REPO/releases/tags/$tag" --jq '{tag_name, name, body}' > nightly.json
-          gh release view update-feed > /dev/null 2>&1 || gh release create update-feed --prerelease --latest=false --title "Update feed" --notes "Points desktop updaters at the newest fork nightly. Nothing to install here."
-          gh release upload update-feed nightly.json --clobber
-          {
-            echo "### Windows desktop $VERSION"
-            echo "[Download installer](https://github.com/$GH_REPO/releases/download/$tag/$exe)"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish immutable prerelease
+      # One release per upstream nightly, tagged with its version: desktop updaters find it through
+      # releases.atom or the update-feed pointer below, then read nightly.yml beside the installer.
+      - name: Publish nightly release
         id: release
         if: steps.current.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILT_SHA: ${{ needs.prepare.outputs.sha }}
-          VERSION: ${{ needs.build.outputs.version }}
-          TAG: ${{ needs.build.outputs.tag }}
+          NIGHTLY_TAG: ${{ needs.prepare.outputs.nightly_tag }}
+          VERSION: ${{ needs.desktop.outputs.version }}
           APK: ${{ needs.build.outputs.apk }}
-          DESKTOP_VERSION: ${{ needs.desktop.outputs.version }}
+          APK_VERSION: ${{ needs.build.outputs.version }}
+          APK_VERSION_CODE: ${{ needs.build.outputs.version_code }}
         run: |
-          cd release
-          sha256sum --check SHA256SUMS.txt
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          (cd desktop && sha256sum --check SHA256SUMS.txt)
+          test "$(jq -r .source release/build-info.json)" = "$BUILT_SHA"
+          test "$(jq -r .version release/build-info.json)" = "$APK_VERSION"
+          test "$(jq -r .versionCode release/build-info.json)" = "$APK_VERSION_CODE"
+          test "$(jq -r .source desktop/build-info.json)" = "$BUILT_SHA"
+          test "$(jq -r .version desktop/build-info.json)" = "$VERSION"
           web="${APK%.apk}.zip"
-          export WEB="t3-code-web-${web#t3-code-}"
-          test -s "$WEB"
-          python3 - <<'PY'
-          import json,os,pathlib
-          metadata=json.loads(pathlib.Path('build-info.json').read_text())
-          assert metadata['source']==os.environ['BUILT_SHA']
-          assert metadata['version']==os.environ['VERSION']
-          nightly=metadata['upstreamNightly']
-          pathlib.Path('notes.md').write_text(f"Automatically built from `{metadata['source']}`.\n\nUpstream nightly: [{nightly['tag']}]({nightly['url']}), source `{nightly['commit']}`. The fork's changes are applied on top of that published nightly.\n\nStandalone ARM64 Preview APK: **{metadata['version']}**, version code **{metadata['versionCode']}**. Uses the existing fork Preview signing key and Firebase client configuration. Expo automatic updates are disabled.\n\nEnable project folders in **Settings → Labs → Boring sidebar (group by project)** and layer triage shelves, Working-with-folders, collapsible Pinned, or full cards in **Settings → Labs → Not-so-boring sidebar**. Mark unread and notification diagnostics are included. Firebase push delivery still requires a matching sender.\n\nWindows: install **T3 Code (Fork) {os.environ['DESKTOP_VERSION']}** from [its release](https://github.com/{os.environ['GH_REPO']}/releases/tag/v{os.environ['DESKTOP_VERSION']}); its update button follows this fork's nightlies. Other desktops: unzip **{os.environ['WEB']}**, then in the desktop app choose **View → Use Custom Frontend…**, select the unzipped folder and **Trust and Use**. Turn on the same Labs settings there. It matches desktop {nightly['tag']}; use it with that nightly or a close one. **View → Restore Bundled Frontend** switches back.\n\nSee SHA256SUMS.txt and build-info.json for verification.\n")
-          PY
-          if gh release view "$TAG" --json targetCommitish > existing.json 2>/dev/null; then
-            test "$(jq -r .targetCommitish existing.json)" = "$BUILT_SHA"
-            gh release upload "$TAG" "$APK" "$WEB" SHA256SUMS.txt build-info.json --clobber
-            gh release edit "$TAG" --draft=false --prerelease --title "Android Preview $VERSION" --notes-file notes.md
+          web="t3-code-web-${web#t3-code-}"
+          tag="v$VERSION"
+          apk="T3-Code-$VERSION-arm64.apk"
+          exe="T3-Code-$VERSION-x64.exe"
+          zip="T3-Code-$VERSION-web.zip"
+          mkdir out
+          cp "release/$APK" "out/$apk"
+          cp "release/$web" "out/$zip"
+          cp "desktop/$exe" desktop/nightly.yml out/
+          printf '%s\n' \
+            "Built from \`$BUILT_SHA\`: this fork's changes on upstream nightly $NIGHTLY_TAG." \
+            "" \
+            "- **Android:** \`$apk\` (app version $APK_VERSION). Installs over earlier fork APKs." \
+            "- **Windows:** \`$exe\`. Unsigned, so SmartScreen asks before the first run. It replaces an existing T3 Code app, and its update button follows this fork's nightlies." \
+            "- **Mac and other desktops:** unzip \`$zip\`, then in the desktop app choose **View → Use Custom Frontend…**, select the folder and **Trust and Use**. Use it with a desktop app on this nightly or a close one; **View → Restore Bundled Frontend** switches back." \
+            "" \
+            "\`nightly.yml\` is what the Windows update button reads." \
+            "" \
+            "<!-- android-version-code: $APK_VERSION_CODE -->" \
+            > notes.md
+          title="T3 Code (Fork) $VERSION"
+          # Notes go last: a release whose notes name a commit has every file for that commit.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+            gh release view "$tag" --json assets --jq '.assets[].name' | while read -r name; do
+              [ -e "out/$name" ] || gh release delete-asset "$tag" "$name" --yes
+            done
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$BUILT_SHA" -F force=true > /dev/null
+            gh release edit "$tag" --draft=false --prerelease --latest=false --title "$title" --notes-file notes.md
           else
-            gh release create "$TAG" "$APK" "$WEB" SHA256SUMS.txt build-info.json --target "$BUILT_SHA" --prerelease --title "Android Preview $VERSION" --notes-file notes.md
+            gh release create "$tag" out/* --target "$BUILT_SHA" --prerelease --latest=false --title "$title" --notes-file notes.md
           fi
-          {
-            echo "### Android Preview $VERSION"
-            echo "[Download APK](https://github.com/$GH_REPO/releases/download/$TAG/$APK)"
-            echo "[Download desktop frontend](https://github.com/$GH_REPO/releases/download/$TAG/$WEB)"
-            echo "[Release](https://github.com/$GH_REPO/releases/tag/$TAG)"
-          } >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GH_REPO/releases/tags/$tag" --jq '{tag_name, name, body}' > nightly.json
+          gh release view update-feed > /dev/null 2>&1 || gh release create update-feed --prerelease --latest=false --title "Update feed" --notes "Points desktop updaters at the newest fork nightly. Nothing to install here."
+          gh release upload update-feed nightly.json --clobber
+          echo "### [$title](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
           echo 'published=true' >> "$GITHUB_OUTPUT"
-          echo "release_url=https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_OUTPUT"
+          echo "release_url=https://github.com/$GH_REPO/releases/tag/$tag" >> "$GITHUB_OUTPUT"
 
       - name: Promote validated nightly
         id: promote
@@ -508,7 +488,7 @@ jobs:
             // A run with nothing to build has recovered only if main's commit already has a release.
             if (issue && !failed && !complete && env.SYNC_STATUS === 'no-change') {
               const { data: releases } = await github.rest.repos.listReleases({ ...context.repo, per_page: 30 });
-              complete = releases.some(release => release.tag_name.startsWith('android-preview-') && release.target_commitish === env.BASE_SHA);
+              complete = releases.some(release => release.body?.includes(`\`${env.BASE_SHA}\``));
             }
             if (!failed && !complete) return;
             if (complete) {

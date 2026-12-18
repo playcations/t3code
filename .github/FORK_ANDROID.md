@@ -14,9 +14,13 @@ Conflicts and validation or build failures leave the current main and release in
 
 For manual conflict resolution, reconstruct the fork patch from the recorded nightly and apply it to the selected nightly. Do not merge raw upstream main or infer the patch base from Git ancestry: history preserves older unreleased commits, while the built tree follows the recorded nightly.
 
-Each build also publishes an unsigned Windows x64 desktop installer as a prerelease tagged with the upstream nightly version (`v0.1.17-nightly.…`), built on Linux like upstream's Windows builds. Its update feed is this fork: the updater reads `releases.atom`, where it skips the `android-preview-*` tags, or the `update-feed` release's `nightly.json` pointer. Using the exact upstream version keeps a server on that nightly free of version-skew warnings, so a rebuild on the same nightly replaces that release's installer but is not offered to apps already on that version. The installer has no WSL backend. Install the first one by hand; it replaces an existing T3 Code app because the app ID is the same.
+Each build publishes one prerelease per upstream nightly, tagged with that nightly's version (`v0.1.17-nightly.…`). It holds the signed ARM64 APK, an unsigned Windows x64 installer built on Linux like upstream's Windows builds, the web build as a zip, and `nightly.yml`. A rebuild on the same nightly replaces those files in place, and the notes link nowhere else. Using the exact upstream version keeps a server on that nightly free of version-skew warnings, so a rebuild on the same nightly is not offered to apps already on that version.
 
-Each Android release also carries `t3-code-web-….zip`, the web build of the same tree (without source maps) for the desktop app's **View → Use Custom Frontend…**. It is built before any private build file is written, so it uses the desktop app's bundled T3 Connect settings. Use it with a desktop app on the nightly named in the release notes, or a close one.
+The Windows installer has no WSL backend. Install the first one by hand; it replaces an existing T3 Code app because the app ID is the same. Its updater finds new nightlies through this fork's `releases.atom` or the `update-feed` release's `nightly.json` pointer, then reads `nightly.yml` beside the installer.
+
+The zip is for desktop apps this fork does not build, such as macOS: **View → Use Custom Frontend…** with the unzipped folder. It excludes source maps and is built before any private build file is written, so it uses the desktop app's bundled T3 Connect settings. Use it with a desktop app on the release's nightly, or a close one.
+
+Android version codes must only increase. The release notes end with a hidden `android-version-code` comment, and the next build continues from the highest one.
 
 The Preview signing key, Firebase client file, and public app connection settings are Actions secrets. The FCM sender service account stays outside CI (see below). The signing fingerprint and initial upgrade-version floor are repository variables. Existing fork APKs can upgrade without uninstalling; Expo automatic updates remain disabled.
 
