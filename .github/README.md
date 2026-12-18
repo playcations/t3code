@@ -1,4 +1,4 @@
-# An unofficial T3 Code fork
+# Not-so-boring sidebar: an unofficial T3 Code fork
 
 A personal fork based on the T3 Code source code (`pingdotgg/t3code`). It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. This page lists what the fork changes. For everything else, see the [original README](../README.md).
 
