@@ -46,6 +46,8 @@ jobs:
         id: prepare
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
+          # One GitHub server error should not fail the run.
+          retries: 3
           script: |
             try {
               const { prepareNightly } = require('./.github/scripts/fork-nightly-sync.cjs');
@@ -307,6 +309,7 @@ jobs:
           BASE_SHA: ${{ needs.prepare.outputs.base }}
           IS_SYNC: ${{ needs.prepare.outputs.is_sync }}
         with:
+          retries: 3
           script: |
             const { BUILT_SHA, BASE_SHA, IS_SYNC } = process.env;
             if (![BUILT_SHA, BASE_SHA].every(sha => /^[a-f0-9]{40}$/.test(sha))) throw new Error('Invalid build provenance');
@@ -407,6 +410,7 @@ jobs:
           IS_SYNC: ${{ needs.prepare.outputs.is_sync }}
           SYNC_BRANCH: ${{ needs.prepare.outputs.branch }}
         with:
+          retries: 3
           script: |
             const { BUILT_SHA, BASE_SHA, IS_SYNC, SYNC_BRANCH } = process.env;
             if (IS_SYNC !== 'true') return;
@@ -433,6 +437,7 @@ jobs:
           DELETE_ARTIFACT: ${{ steps.release.outcome == 'success' || steps.current.outputs.ready == 'false' }}
           RUN_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}
         with:
+          retries: 3
           script: |
             if (process.env.DELETE_ARTIFACT === 'true') {
               const { data } = await github.rest.actions.listWorkflowRunArtifacts({ ...context.repo, run_id: context.runId, per_page: 100 });
@@ -491,6 +496,7 @@ jobs:
           PROMOTED: ${{ needs.publish.outputs.promoted }}
           RELEASE_URL: ${{ needs.publish.outputs.release_url }}
         with:
+          retries: 3
           script: |
             const env = process.env;
             const failed = [env.PREPARE_RESULT, env.BUILD_RESULT, env.DESKTOP_RESULT, env.PUBLISH_RESULT].includes('failure');
