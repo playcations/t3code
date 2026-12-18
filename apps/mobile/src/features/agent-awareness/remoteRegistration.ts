@@ -140,6 +140,8 @@ export function getAgentAwarenessRegistrationDiagnostics() {
     hasPushToken: lastNativePushToken !== null,
     notificationsReady: agentAwarenessNotificationsReady(),
     lastFailure: lastRegistrationFailure,
+    pushToken: lastNativePushToken,
+    accountId: relayTokenProviderIdentity,
   };
 }
 

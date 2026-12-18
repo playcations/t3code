@@ -654,6 +654,10 @@ describe("makeRelayDeviceRegistrationRequest", () => {
 
       expect(agentAwarenessNotificationsReady()).toBe(true);
       expect(onStatusChange).toHaveBeenCalled();
+      expect(getAgentAwarenessRegistrationDiagnostics()).toMatchObject({
+        pushToken: "fcm-token",
+        accountId: "user-a",
+      });
     }).pipe(
       Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
       Effect.provide(layerRelayTest),

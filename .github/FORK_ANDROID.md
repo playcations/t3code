@@ -18,4 +18,18 @@ Each build also publishes an unsigned Windows x64 desktop installer as a prerele
 
 Each Android release also carries `t3-code-web-….zip`, the web build of the same tree (without source maps) for the desktop app's **View → Use Custom Frontend…**. It is built before any private build file is written, so it uses the desktop app's bundled T3 Connect settings. Use it with a desktop app on the nightly named in the release notes, or a close one.
 
-The Preview signing key, Firebase client file, and public app connection settings are Actions secrets. The FCM sender service account stays outside CI. The signing fingerprint and initial upgrade-version floor are repository variables. Existing fork APKs can upgrade without uninstalling; Expo automatic updates remain disabled.
+The Preview signing key, Firebase client file, and public app connection settings are Actions secrets. The FCM sender service account stays outside CI (see below). The signing fingerprint and initial upgrade-version floor are repository variables. Existing fork APKs can upgrade without uninstalling; Expo automatic updates remain disabled.
+
+## Notifications
+
+Upstream's relay sends pushes through upstream's Firebase project, which cannot reach this fork's APK. `fork-push-sender/sender.ts` replaces it for the owner. It runs on one always-on machine and holds a read-only session with each T3 Code server. It watches their threads the way the relay's Android watcher does and sends the same pushes through the fork's Firebase project. A server that is asleep or offline is retried every few minutes, and its threads leave the live notification until it returns.
+
+Setup on the sender machine:
+
+1. After `vp i`, run `.github/fork-push-sender/install.sh`. It builds `~/.local/share/t3code-push-sender/sender.mjs` and writes the `t3code-push-sender` user service. Rerun it after fork updates: the sender speaks the server's orchestration protocol, and servers refuse an older build.
+2. Put the Firebase sender service account at `~/.local/share/t3code-push-sender/service-account.json`.
+3. In the fork APK, tap **Settings → Notifications → Copy notification diagnostics** and save its `pushSender` object as `device.json` in the same folder (mode 600). Reinstalling the app or clearing its data replaces the token. The service then exits with status 3 and stays stopped until `device.json` is refreshed.
+4. For each server, create a link in its app (**Settings → Sharing & access → Add pairing link**) and run `node ~/.local/share/t3code-push-sender/sender.mjs pair <name> '<link>'`. Add `--url <http-base-url>` when the link's host is not reachable from the sender machine. Other computers need **Network access** on and a route from the sender machine, such as Tailscale.
+5. Run `systemctl --user enable --now t3code-push-sender`. `journalctl --user -u t3code-push-sender -f` shows connections and send failures.
+
+Sessions renew while the sender runs; one stopped for more than 30 days needs pairing again. To stop watching a server, revoke its **Push sender** client in that server's access settings and delete `machines/<name>.json`.
