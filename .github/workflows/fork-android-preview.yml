@@ -4,6 +4,8 @@ run-name: Android Preview from ${{ github.sha }}
 on:
   push:
     branches: [main]
+    # The fork's docs don't change the build; the next nightly sync picks them up.
+    paths-ignore: [".github/*.md"]
   # GitHub stopped firing this fork's schedule; a timer on the owner's machine dispatches each
   # new nightly (FORK_ANDROID.md). Kept slow so it can't add to fork compute if GitHub resumes it.
   schedule:
