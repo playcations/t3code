@@ -1,5 +1,6 @@
 const { execFileSync, spawnSync } = require("node:child_process");
-const { writeFileSync } = require("node:fs");
+const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { resolveLatestNightlyCommit } = require("./check-nightly-release.cjs");
 const { mergeCatalog, formatMergedCatalog } = require("./fork-catalog-merge.cjs");
@@ -34,6 +35,110 @@ function readState(cwd, ref) {
 
 function sameNightly(a, b) {
   return a.tag === b.tag && a.commit === b.commit;
+}
+
+// Long markers so a line in the file itself can't pass for one.
+const MARKER_SIZE = 23;
+const MARKERS = {
+  open: `${"<".repeat(MARKER_SIZE)} upstream`,
+  base: `${"|".repeat(MARKER_SIZE)} base`,
+  split: "=".repeat(MARKER_SIZE),
+  close: `${">".repeat(MARKER_SIZE)} fork`,
+};
+
+/** Where the original lines sit unchanged in the fork's lines, or -1 if the fork changed them. */
+function insertionPoint(original, fork) {
+  // Both sides added lines at one spot: the fork's stay next to the line they followed.
+  if (original.length === 0) return fork.length;
+  const matches = [];
+  for (let at = 0; at + original.length <= fork.length; at++)
+    if (original.every((line, offset) => fork[at + offset] === line)) matches.push(at);
+  return matches.length === 1 ? matches[0] : -1;
+}
+
+/**
+ * Settles diff3 conflicts in which the fork only added lines before or after the original ones:
+ * upstream's version takes the original's place and the fork's lines stay on their side of it.
+ * Returns null if any conflict needs a person.
+ */
+function settleForkInsertions(merged) {
+  const lines = merged.split("\n");
+  const settled = [];
+  let index = 0;
+  let conflicts = 0;
+  const until = (marker) => {
+    const start = index;
+    while (index < lines.length && lines[index] !== marker) index++;
+    if (index === lines.length) return null;
+    return lines.slice(start, index++);
+  };
+  while (index < lines.length) {
+    if (lines[index] !== MARKERS.open) {
+      settled.push(lines[index++]);
+      continue;
+    }
+    index++;
+    const upstream = until(MARKERS.base);
+    const original = upstream && until(MARKERS.split);
+    const fork = original && until(MARKERS.close);
+    if (!fork) return null;
+    const at = insertionPoint(original, fork);
+    if (at === -1) return null;
+    settled.push(...fork.slice(0, at), ...upstream, ...fork.slice(at + original.length));
+    conflicts++;
+  }
+  return { text: settled.join("\n"), conflicts };
+}
+
+function unmergedFiles(cwd) {
+  return git(cwd, ["diff", "--name-only", "--diff-filter=U"]).trim().split("\n").filter(Boolean);
+}
+
+/** Settles the files `git apply --3way` left conflicted where it can; returns the settled files. */
+function settleConflictedFiles(cwd) {
+  return unmergedFiles(cwd).filter((file) => {
+    const stages = {};
+    for (const entry of git(cwd, ["ls-files", "--unmerged", "-z", "--", file]).split("\0")) {
+      const [, blob, stage] = entry.split("\t")[0].split(" ");
+      if (stage) stages[stage] = blob;
+    }
+    if (!stages[1] || !stages[2] || !stages[3]) return false;
+    // `merge-file --object-id` aborts in linked worktrees, so merge copies of the three versions.
+    const dir = mkdtempSync(path.join(tmpdir(), "fork-conflict-"));
+    let merged;
+    try {
+      const versions = [stages[2], stages[1], stages[3]].map((blob, index) => {
+        const copy = path.join(dir, String(index));
+        writeFileSync(copy, git(cwd, ["cat-file", "blob", blob], { encoding: null }));
+        return copy;
+      });
+      merged = spawnSync(
+        "git",
+        [
+          "merge-file",
+          "--stdout",
+          "--diff3",
+          `--marker-size=${MARKER_SIZE}`,
+          "-L",
+          "upstream",
+          "-L",
+          "base",
+          "-L",
+          "fork",
+          ...versions,
+        ],
+        { cwd, encoding: "utf8", maxBuffer: MAX_BUFFER },
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    if (merged.error || merged.status === null || merged.status > 127) return false;
+    const result = settleForkInsertions(merged.stdout);
+    if (!result || result.conflicts !== merged.status) return false;
+    writeFileSync(path.join(cwd, file), result.text);
+    git(cwd, ["add", "--", file]);
+    return true;
+  });
 }
 
 function createNightlyCandidate({ cwd, base, nightly }) {
@@ -112,11 +217,15 @@ function createNightlyCandidate({ cwd, base, nightly }) {
   const catalogConflicts = catalogs
     .filter((entry) => entry.conflicts.length > 0)
     .map((entry) => entry.file);
-  if (applied.status !== 0 || catalogConflicts.length > 0) {
-    const conflicts = git(cwd, ["diff", "--name-only", "--diff-filter=U"])
-      .trim()
-      .split("\n")
-      .filter(Boolean);
+  // A failed apply that left no conflicted files is an error, not a conflict to settle.
+  const conflicted = applied.status !== 0 && unmergedFiles(cwd).length > 0;
+  const settled = conflicted ? settleConflictedFiles(cwd) : [];
+  const conflicts = unmergedFiles(cwd);
+  if (
+    (applied.status !== 0 && !conflicted) ||
+    conflicts.length > 0 ||
+    catalogConflicts.length > 0
+  ) {
     return {
       status: "conflict",
       conflicts: [...conflicts, ...catalogConflicts],
@@ -148,6 +257,12 @@ function createNightlyCandidate({ cwd, base, nightly }) {
       nightly.commit,
       "-m",
       `chore: sync upstream nightly ${nightly.tag}`,
+      ...(settled.length > 0
+        ? [
+            "-m",
+            `Kept the fork's added lines next to upstream's changes in:\n${settled.map((file) => `- ${file}`).join("\n")}`,
+          ]
+        : []),
     ],
     {
       env: {
@@ -159,7 +274,7 @@ function createNightlyCandidate({ cwd, base, nightly }) {
       },
     },
   ).trim();
-  return { status: "candidate", sha: assertSha(sha), conflicts: [], base, nightly };
+  return { status: "candidate", sha: assertSha(sha), conflicts: [], settled, base, nightly };
 }
 
 async function prepareNightly({ github, context, core, cwd = process.cwd() }) {
@@ -227,4 +342,4 @@ async function prepareNightly({ github, context, core, cwd = process.cwd() }) {
   return output({ ...result, branch });
 }
 
-module.exports = { createNightlyCandidate, prepareNightly, sameNightly };
+module.exports = { createNightlyCandidate, prepareNightly, sameNightly, settleForkInsertions };
