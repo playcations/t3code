@@ -4,12 +4,20 @@ const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require(
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { test } = require("node:test");
-const { createNightlyCandidate, prepareNightly, sameNightly } = require("./fork-nightly-sync.cjs");
+const {
+  createNightlyCandidate,
+  prepareNightly,
+  sameNightly,
+  settleForkInsertions,
+} = require("./fork-nightly-sync.cjs");
 const { mergeCatalog, formatMergedCatalog } = require("./fork-catalog-merge.cjs");
+
+// shared.txt as each side leaves it; the default is a fork edit upstream also edited.
+const EDIT_CONFLICT = { base: "base\n", fork: "fork change\n", upstream: "upstream change\n" };
 
 async function repository(
   run,
-  conflict = false,
+  conflict = null,
   pendingValidation = false,
   releaseUnreleased = false,
 ) {
@@ -27,7 +35,7 @@ async function repository(
     git("config", "user.name", "test");
     git("config", "user.email", "test@example.com");
     write("upstream.txt", "published\n");
-    write("shared.txt", "base\n");
+    write("shared.txt", conflict?.base ?? "base\n");
     mkdirSync(join(cwd, "apps/mobile/src/i18n/translations"), { recursive: true });
     write(
       "apps/mobile/src/i18n/translations/en.json",
@@ -45,7 +53,7 @@ async function repository(
       JSON.stringify({ existing: "Keep", obsolete: "Old", folder: ["Project ", ["name"]] }),
     );
     write(".github/workflows/build.yml", "name: personal fork build\n");
-    if (conflict) write("shared.txt", "fork change\n");
+    if (conflict) write("shared.txt", conflict.fork);
     mkdirSync(join(cwd, ".github"), { recursive: true });
     const pinned = {
       repository: "pingdotgg/t3code",
@@ -65,7 +73,7 @@ async function repository(
       JSON.stringify({ existing: "Keep", shelf: "Settled" }),
     );
     write(".github/workflows/build.yml", "name: upstream revised build\n");
-    if (conflict) write("shared.txt", "upstream change\n");
+    if (conflict) write("shared.txt", conflict.upstream);
     const next = commit("new published nightly");
     git("checkout", "--quiet", "main");
     const nightly = { ...pinned, tag: "v0.1.0-nightly.20260102.2", commit: next };
@@ -112,7 +120,54 @@ test("a conflicting fork patch creates no candidate and leaves main intact", () 
     assert.deepEqual(result.conflicts, ["shared.txt"]);
     assert.equal(result.sha, undefined);
     assert.equal(git("rev-parse", "main"), base);
-  }, true));
+  }, EDIT_CONFLICT));
+
+test("lines the fork only added survive upstream changing the lines beside them", () =>
+  repository(
+    ({ cwd, git, base, nightly }) => {
+      const candidate = createNightlyCandidate({ cwd, base, nightly });
+      assert.equal(candidate.status, "candidate");
+      assert.deepEqual(candidate.settled, ["shared.txt"]);
+      assert.equal(
+        git("show", `${candidate.sha}:shared.txt`),
+        [
+          "import a",
+          "import fork",
+          "import c",
+          "row boring",
+          "row fork",
+          "row upstream",
+          "end",
+        ].join("\n"),
+      );
+      assert.match(git("log", "-1", "--format=%b", candidate.sha), /- shared\.txt/);
+    },
+    {
+      base: "import a\nimport b\nimport c\nrow boring\nend\n",
+      fork: "import a\nimport b\nimport fork\nimport c\nrow boring\nrow fork\nend\n",
+      upstream: "import a\nimport c\nrow boring\nrow upstream\nend\n",
+    },
+  ));
+
+test("a fork line between lines upstream changed still needs a person", () => {
+  const conflict = (upstream, original, fork) =>
+    [
+      `${"<".repeat(23)} upstream`,
+      ...upstream,
+      `${"|".repeat(23)} base`,
+      ...original,
+      "=".repeat(23),
+      ...fork,
+      `${">".repeat(23)} fork`,
+      "",
+    ].join("\n");
+  assert.equal(settleForkInsertions(conflict(["x2", "y2"], ["x", "y"], ["x", "fork", "y"])), null);
+  assert.equal(settleForkInsertions(conflict(["x2"], ["x"], ["x fork"])), null);
+  assert.deepEqual(settleForkInsertions(conflict([], ["x"], ["x", "fork"])), {
+    text: "fork\n",
+    conflicts: 1,
+  });
+});
 
 test("a fork with only CI or catalog customizations can still follow a new nightly", async () => {
   for (const catalogOnly of [false, true]) {
