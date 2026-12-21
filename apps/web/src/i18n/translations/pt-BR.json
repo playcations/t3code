@@ -23912,6 +23912,8 @@
       }
     ]
   ],
+  "945d51eefb352167": "Um convidado enviou uma mensagem para esta thread. Revise-a antes de adiar a thread.",
+  "1e7db752035af50b": "Esta thread ainda está iniciando um turno. Tente novamente quando ela estiver em execução.",
   "05dd287315e400b9": "A CI do fork está falhando. Abrir a thread de correção",
   "e9cc7cebad475adf": "A CI do fork está falhando. Iniciar uma thread de correção",
   "c179aea432feccf4": "Nenhum modelo está disponível nesta máquina.",

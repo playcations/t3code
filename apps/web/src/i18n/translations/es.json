@@ -23903,6 +23903,8 @@
       }
     ]
   ],
+  "945d51eefb352167": "Un invitado envió un mensaje a este hilo. Revísalo antes de posponer el hilo.",
+  "1e7db752035af50b": "Este hilo aún está iniciando un turno. Vuelve a intentarlo cuando esté en ejecución.",
   "05dd287315e400b9": "La CI del fork está fallando. Abrir el hilo de corrección",
   "e9cc7cebad475adf": "La CI del fork está fallando. Iniciar un hilo de corrección",
   "c179aea432feccf4": "No hay ningún modelo disponible en esta máquina.",

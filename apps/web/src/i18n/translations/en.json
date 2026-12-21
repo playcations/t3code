@@ -23595,6 +23595,8 @@
       }
     ]
   ],
+  "945d51eefb352167": "A guest sent this thread a message. Review it before snoozing the thread.",
+  "1e7db752035af50b": "This thread is still starting a turn. Try again once it's running.",
   "05dd287315e400b9": "Fork CI is failing. Open the fix thread",
   "e9cc7cebad475adf": "Fork CI is failing. Start a fix thread",
   "c179aea432feccf4": "No model is available on this machine.",

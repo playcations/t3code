@@ -24011,6 +24011,8 @@
       }
     ]
   ],
+  "945d51eefb352167": "Un invité a envoyé un message à ce fil. Consultez-le avant de reporter le fil.",
+  "1e7db752035af50b": "Ce fil est encore en train de démarrer un tour. Réessayez une fois qu’il est en cours.",
   "05dd287315e400b9": "La CI du fork échoue. Ouvrir le fil de correction",
   "e9cc7cebad475adf": "La CI du fork échoue. Démarrer un fil de correction",
   "c179aea432feccf4": "Aucun modèle n'est disponible sur cette machine.",
