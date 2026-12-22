@@ -95,6 +95,7 @@ export function forkCiFixPrompt(issue: ForkCiIssue): string {
     `2. Read the issue (\`gh issue view ${issue.number} -R ${FORK_REPOSITORY}\`) and the failed run it links (\`gh run view <run id> -R ${FORK_REPOSITORY} --log-failed\`). Read .github/FORK_ANDROID.md before changing anything: it explains how the fork follows published upstream nightlies and how to resolve a sync conflict.`,
     "3. Make the smallest fix that keeps every fork feature working. Never drop a fork feature to get past a conflict.",
     "4. Verify the way CI does: `vp run check:changed <nightly commit from .github/fork-nightly.json>`, plus the narrower test for what failed.",
-    `5. Commit with a conventional message and push with \`git push ${FORK_OWNER} HEAD:main\` (fetch and rebase first if main moved). Reply with the new workflow run link. The issue closes itself when a run passes.`,
+    '5. Commit the fix with a conventional message, then follow "After fixing a failed sync" in .github/FORK_ANDROID.md before pushing.',
+    `6. Push everything at once with \`git push ${FORK_OWNER} HEAD:main\` (fetch and rebase first if main moved). Reply with the new workflow run link. The issue closes itself when a run passes.`,
   ].join("\n");
 }

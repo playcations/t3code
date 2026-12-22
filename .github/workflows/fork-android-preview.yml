@@ -118,8 +118,12 @@ jobs:
           NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
         # The push sender reuses relay internals, so an upstream relay change can break it. Its
         # install script type-checks it instead, so it can never hold back a nightly.
+        # Upstream can change its formatting rules, and the merged catalogs keep the fork's old
+        # style. Formatting never changes what a file does, so it is applied here, not checked.
         run: |
           rm -rf .github/fork-push-sender
+          git diff -z --name-only --diff-filter=d "$NIGHTLY_SHA" -- apps packages |
+            xargs -0 -r vp fmt --no-error-on-unmatched-pattern
           vp run check:changed "$NIGHTLY_SHA" --concurrency 2
 
       # Before any private build file exists, so the bundle carries only public defaults.
