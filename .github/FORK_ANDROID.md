@@ -33,6 +33,8 @@ The Windows installer has no WSL backend. Install the first one by hand; it repl
 
 The zip is for desktop apps this fork does not build, such as macOS: **View → Use Custom Frontend…** with the unzipped folder. It excludes source maps and is built before any private build file is written, so it uses the desktop app's bundled T3 Connect settings. Use it with a desktop app on the release's nightly, or a close one.
 
+The Android app shows a download button left of search in Chats when `update-feed`'s `nightly.json` lists a higher `android-version-code` than the installed build, which includes a rebuild on the same nightly. It checks on launch and on returning to the app, at most every ten minutes. Tapping it downloads the APK and opens Android's installer. The code is in `apps/mobile/src/features/fork-update`; `modules/fork-apk-install` only adds the install permission.
+
 Android version codes must only increase. The release notes end with a hidden `android-version-code` comment, and the next build continues from the highest one.
 
 The Preview signing key, Firebase client file, and public app connection settings are Actions secrets. The FCM sender service account stays outside CI (see below). The signing fingerprint and initial upgrade-version floor are repository variables. Existing fork APKs can upgrade without uninstalling; Expo automatic updates remain disabled.
