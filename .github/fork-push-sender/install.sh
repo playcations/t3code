@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the push sender into its home and (re)writes its systemd user service.
-# Rerun after pulling fork updates; a running service restarts onto the new build.
+# Builds the push sender into its home and (re)writes its systemd user service, plus the hourly
+# timer that repeats this from the fork's main (update.sh). A running service restarts onto a new build.
 # Nightly CI skips the sender, so a type error from an upstream relay change stops here instead.
 set -euo pipefail
 
@@ -8,19 +8,32 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 home="${T3CODE_PUSH_SENDER_HOME:-$HOME/.local/share/t3code-push-sender}"
 node="$(command -v node)"
+vp="$(command -v vp)"
 
-(cd "$repo" && vp run check .github/fork-push-sender/sender.ts)
+(cd "$repo" && vp exec effect-tsgo vp check .github/fork-push-sender/sender.ts)
 
 mkdir -p "$home/machines"
 chmod 700 "$home" "$home/machines"
 "$repo/scripts/node_modules/.bin/esbuild" "$here/sender.ts" \
   --bundle --platform=node --format=esm --target=node24 --log-level=warning \
   --banner:js="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);" \
-  --outfile="$home/sender.mjs"
+  --outfile="$home/sender.next.mjs"
+# Without a command it prints its usage, which proves the bundle loads.
+usage="$("$node" "$home/sender.next.mjs" 2>&1 || true)"
+if [[ "$usage" != *"sender watch"* ]]; then
+  printf 'The new build does not start:\n%s\n' "$usage" >&2
+  exit 1
+fi
+changed=true
+cmp -s "$home/sender.next.mjs" "$home/sender.mjs" && changed=false
+mv "$home/sender.next.mjs" "$home/sender.mjs"
+# Replaced by rename: update.sh may be the script running this one.
+cp "$here/update.sh" "$home/update.next.sh"
+mv "$home/update.next.sh" "$home/update.sh"
 
-unit="$HOME/.config/systemd/user/t3code-push-sender.service"
-mkdir -p "$(dirname "$unit")"
-cat >"$unit" <<EOF
+units="$HOME/.config/systemd/user"
+mkdir -p "$units"
+cat >"$units/t3code-push-sender.service" <<UNIT
 [Unit]
 Description=T3 Code agent notifications for the fork's Android app
 Wants=network-online.target
@@ -36,9 +49,34 @@ RestartPreventExitStatus=3
 
 [Install]
 WantedBy=default.target
-EOF
+UNIT
+cat >"$units/t3code-push-sender-update.service" <<UNIT
+[Unit]
+Description=Rebuild the T3 Code push sender when the fork's main moves
+
+[Service]
+Type=oneshot
+Environment=T3CODE_PUSH_SENDER_HOME=$home
+Environment=PATH=$(dirname "$node"):$(dirname "$vp"):/usr/local/bin:/usr/bin:/bin
+ExecStart=$home/update.sh
+TimeoutStartSec=15min
+Nice=10
+UNIT
+cat >"$units/t3code-push-sender-update.timer" <<UNIT
+[Unit]
+Description=Check hourly for a newer T3 Code push sender
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl --user daemon-reload
-if systemctl --user is-active --quiet t3code-push-sender.service; then
+systemctl --user enable --now t3code-push-sender-update.timer
+if $changed && systemctl --user is-active --quiet t3code-push-sender.service; then
   systemctl --user restart t3code-push-sender.service
 fi
-echo "Built $home/sender.mjs and wrote $unit"
+echo "Installed $home/sender.mjs (changed: $changed)"
