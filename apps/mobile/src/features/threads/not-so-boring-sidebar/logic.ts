@@ -4,6 +4,7 @@ import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-i
 import {
   partitionThreadList,
   resolveThreadListWokeAt,
+  type ThreadListGroupListItem,
   type ThreadListItem,
   type ThreadListThreadRow,
   type ThreadListProjectFolders,
@@ -344,15 +345,27 @@ export function enhanceThreadListWithNotSoBoring(input: {
   }
 
   const pending: ThreadListRowItem[] = [];
-  const pinned: ThreadListThreadRow[] = [];
+  const pinned: Array<ThreadListThreadRow | ThreadListGroupListItem> = [];
+  // A collapsed group lists only its heading, which still names the threads under it.
+  const pinnedKeys = new Set<string>();
   const rest: ThreadListRowItem[] = [];
   for (const item of input.upstreamItems) {
     if (item.type === "list-pending") {
       pending.push(item);
       continue;
     }
-    if (item.type === "list-thread" && item.item.pinned) {
+    if (item.type === "list-thread") {
+      const key = scopedThreadKey(item.item.thread.environmentId, item.item.thread.id);
+      // A pinned group brings its unpinned threads along, listed after its heading.
+      if (item.item.pinned || pinnedKeys.has(key)) {
+        pinned.push(item);
+        pinnedKeys.add(key);
+        continue;
+      }
+    }
+    if (item.type === "list-group" && item.heading.section === "pinned") {
       pinned.push(item);
+      for (const key of item.heading.threadKeys) pinnedKeys.add(key);
       continue;
     }
     rest.push(item);
@@ -367,18 +380,21 @@ export function enhanceThreadListWithNotSoBoring(input: {
       type: "fork-nsb-shelf",
       key: "fork-nsb-shelf:pinned",
       kind: "pinned",
-      count: pinned.length,
+      count: pinnedKeys.size,
       expanded,
       disabled: !input.loaded,
     });
     emittedTopShelf = true;
     for (const row of pinned) {
-      if (
-        expanded ||
+      if (expanded) {
+        result.push(row);
+      } else if (
+        row.type === "list-thread" &&
         scopedThreadKey(row.item.thread.environmentId, row.item.thread.id) ===
           input.selectedThreadKey
       ) {
-        result.push(row);
+        // The closed section hides the heading, so the open thread lists without its group's rail.
+        result.push({ ...row, item: { ...row.item, outline: undefined, groupEnd: false } });
       }
     }
   } else {
@@ -407,12 +423,14 @@ export function enhanceThreadListWithNotSoBoring(input: {
     }
   }
 
+  const firstRest = rest[0];
   if (
     !input.boringSidebarEnabled &&
     emittedTopShelf &&
-    rest[0]?.type === "list-thread" &&
-    !rest[0].item.snoozed &&
-    rest[0].item.variant !== "slim"
+    ((firstRest?.type === "list-thread" &&
+      !firstRest.item.snoozed &&
+      firstRest.item.variant !== "slim") ||
+      (firstRest?.type === "list-group" && firstRest.heading.section === "active"))
   ) {
     result.push({
       type: "fork-nsb-active-divider",

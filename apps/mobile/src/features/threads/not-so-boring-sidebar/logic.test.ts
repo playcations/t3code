@@ -63,6 +63,7 @@ function runPipeline(input: {
   readonly searchQuery?: string;
   readonly selectedThreadKey?: string | null;
   readonly resolveInboxHold?: ReturnType<typeof createNotSoBoringInboxHold>;
+  readonly toggledGroupKeys?: ReadonlySet<string>;
 }) {
   const preferences: NotSoBoringPreferences = {
     ...DEFAULT_NOT_SO_BORING_PREFERENCES,
@@ -101,11 +102,13 @@ function runPipeline(input: {
     now: NOW,
     projectFolders,
     selectedThreadKey,
+    toggledGroupKeys: input.toggledGroupKeys,
     snoozedShelfExpanded: false,
     settledShelfExpanded: false,
   });
   const upstreamItems = buildThreadListRowItems({
     items: layout.items,
+    groupHeadings: layout.groupHeadings,
     pendingTasks: [],
     projectFolders: layout.projectFolders,
     workingCount: layout.workingCount,
@@ -314,6 +317,49 @@ describe("not-so-boring-sidebar overlay", () => {
       "fork-nsb-shelf:pinned",
       `list-thread:${environmentId}:t-p2`,
     ]);
+  });
+
+  it("keeps a pinned group's heading above all its threads, inside the Pinned section", () => {
+    const group = { id: "g1", name: "Launch" };
+    const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt" };
+    const pinnedAt = "2026-12-06T10:00:00.000Z";
+    const threads = [
+      makeThread({ id: ThreadId.make("t-g1"), title: "One", pinnedAt, modelSelection, group }),
+      makeThread({ id: ThreadId.make("t-g2"), title: "Two", modelSelection, group }),
+      makeThread({ id: ThreadId.make("t-solo"), title: "Solo" }),
+    ];
+    const run = (input: Partial<Parameters<typeof runPipeline>[0]>) =>
+      runPipeline({ threads, preferences: { enabled: true }, boringSidebarEnabled: true, ...input })
+        .items;
+    const rest = ["list-project-folder:group-a", `list-thread:${environmentId}:t-solo`];
+
+    const open = run({});
+    expect(open.map((item) => item.key)).toEqual([
+      "fork-nsb-shelf:pinned",
+      "list-group:pinned:g1",
+      `list-thread:${environmentId}:t-g1`,
+      `list-thread:${environmentId}:t-g2`,
+      ...rest,
+    ]);
+
+    const collapsedGroup = run({ toggledGroupKeys: new Set(["g1"]) });
+    expect(collapsedGroup.map((item) => item.key)).toEqual([
+      "fork-nsb-shelf:pinned",
+      "list-group:pinned:g1",
+      ...rest,
+    ]);
+    expect(collapsedGroup[0]).toMatchObject({ count: 2 });
+
+    const closedSection = run({
+      preferences: { enabled: true, pinnedShelfExpanded: false },
+      selectedThreadKey: `${environmentId}:t-g2`,
+    });
+    expect(closedSection.map((item) => item.key)).toEqual([
+      "fork-nsb-shelf:pinned",
+      `list-thread:${environmentId}:t-g2`,
+      ...rest,
+    ]);
+    expect(closedSection[0]).toMatchObject({ count: 2 });
   });
 
   it("holds an opened completed thread in Completed until another thread is selected", () => {
