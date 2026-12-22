@@ -538,7 +538,6 @@ export function HomeScreen(props: HomeScreenProps) {
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
     searchQuery: props.searchQuery,
-    snoozeEnvironmentIds,
     queuedThreadKeys,
     now,
     boringSidebarEnabled,
