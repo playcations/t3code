@@ -116,7 +116,11 @@ jobs:
       - name: Validate fork changes against the nightly
         env:
           NIGHTLY_SHA: ${{ needs.prepare.outputs.nightly_sha }}
-        run: vp run check:changed "$NIGHTLY_SHA" --concurrency 2
+        # The push sender reuses relay internals, so an upstream relay change can break it. Its
+        # install script type-checks it instead, so it can never hold back a nightly.
+        run: |
+          rm -rf .github/fork-push-sender
+          vp run check:changed "$NIGHTLY_SHA" --concurrency 2
 
       # Before any private build file exists, so the bundle carries only public defaults.
       - name: Build desktop custom frontend

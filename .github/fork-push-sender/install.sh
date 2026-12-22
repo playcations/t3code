@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Builds the push sender into its home and (re)writes its systemd user service.
 # Rerun after pulling fork updates; a running service restarts onto the new build.
+# Nightly CI skips the sender, so a type error from an upstream relay change stops here instead.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 home="${T3CODE_PUSH_SENDER_HOME:-$HOME/.local/share/t3code-push-sender}"
 node="$(command -v node)"
+
+(cd "$repo" && vp run check .github/fork-push-sender/sender.ts)
 
 mkdir -p "$home/machines"
 chmod 700 "$home" "$home/machines"
