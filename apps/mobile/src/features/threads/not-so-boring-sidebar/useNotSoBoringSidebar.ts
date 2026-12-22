@@ -43,7 +43,6 @@ export function useNotSoBoringSidebar(input: {
     readonly projectId: ProjectId;
   }> | null;
   readonly searchQuery: string;
-  readonly snoozeEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly queuedThreadKeys: ReadonlySet<string>;
   readonly now: string;
   readonly boringSidebarEnabled: boolean;
@@ -130,7 +129,6 @@ export function useNotSoBoringSidebar(input: {
       items: sectionItems,
       pendingTasks: [],
       snoozeLabelNow: snoozeLabelMinute,
-      snoozeEnvironmentIds: input.snoozeEnvironmentIds,
       pinReorderEnvironmentIds: EMPTY_ENV_IDS,
       activeReorderEnvironmentIds: EMPTY_ENV_IDS,
       workingShelfEnabled: true,
@@ -151,7 +149,6 @@ export function useNotSoBoringSidebar(input: {
     input.selectedThreadKey,
     layoutTime,
     snoozeLabelMinute,
-    input.snoozeEnvironmentIds,
     input.queuedThreadKeys,
     loaded,
     messages,
