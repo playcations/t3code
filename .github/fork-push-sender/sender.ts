@@ -412,6 +412,8 @@ const watch = Effect.fn("pushSender.watch")(function* () {
             case "synchronized":
               return Effect.void;
             case "snapshot":
+              // Refreshes some projects' repository identity only; its empty thread list isn't real.
+              if (item.resolvedRepositoryIdentityRoots !== undefined) return Effect.void;
               projects.clear();
               threads.clear();
               for (const project of item.snapshot.projects) projects.set(project.id, project);
