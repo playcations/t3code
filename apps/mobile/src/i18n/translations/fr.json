@@ -7611,55 +7611,19 @@
   "6e2f6a70b9a465b5": "Section Épinglés repliable",
   "8ce64c2db39a264d": "Cartes complètes dans les dossiers",
   "b71eff6815dfa661": "Ajoute des sections de triage, une section Épinglés repliable et des options d'affichage des dossiers par-dessus la barre latérale et les dossiers de projet.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fil épinglé"],
-        "other": [["count"], " fils épinglés"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " fil épinglé"], "other": [["count"], " fils épinglés"] }]],
   "fba35dcd2aeebbfe": "Réduit les fils épinglés.",
   "6aee314692865189": "Développe les fils épinglés.",
   "80ac5bf9f1a18e25": "À traiter",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fil nécessitant une action"],
-        "other": [["count"], " fils nécessitant une action"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " fil nécessitant une action"], "other": [["count"], " fils nécessitant une action"] }]],
   "a98bbb35a96fb27f": "Réduit les fils nécessitant une action.",
   "0036e576d5d2440e": "Développe les fils nécessitant une action.",
   "f877eab08ed8297d": "Échec",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fil en échec"],
-        "other": [["count"], " fils en échec"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " fil en échec"], "other": [["count"], " fils en échec"] }]],
   "d6bd6e3911feb486": "Réduit les fils en échec.",
   "0bd5917918dd280c": "Développe les fils en échec.",
   "5353e855cb7d596e": "Terminé",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fil terminé"],
-        "other": [["count"], " fils terminés"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " fil terminé"], "other": [["count"], " fils terminés"] }]],
   "39aba18714b768c1": "Réduit les fils terminés.",
   "73cde88db5edbc34": "Développe les fils terminés.",
   "0325345a208bc875": "Actifs",

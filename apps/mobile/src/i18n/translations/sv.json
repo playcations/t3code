@@ -7351,55 +7351,19 @@
   "6e2f6a70b9a465b5": "Hopfällbar sektion för Nålade",
   "8ce64c2db39a264d": "Fullständiga trådkort i mappar",
   "b71eff6815dfa661": "Lägger till sorteringssektioner, en hopfällbar Nålade-sektion och layoutalternativ för mappar ovanpå sidofältet och projektmapparna.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fäst tråd"],
-        "other": [["count"], " fästa trådar"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " fäst tråd"], "other": [["count"], " fästa trådar"] }]],
   "fba35dcd2aeebbfe": "Fäller ihop de fästa trådarna.",
   "6aee314692865189": "Fäller ut de fästa trådarna.",
   "80ac5bf9f1a18e25": "Åtgärd krävs",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tråd som kräver din uppmärksamhet"],
-        "other": [["count"], " trådar som kräver din uppmärksamhet"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " tråd som kräver din uppmärksamhet"], "other": [["count"], " trådar som kräver din uppmärksamhet"] }]],
   "a98bbb35a96fb27f": "Fäller ihop trådarna som kräver din uppmärksamhet.",
   "0036e576d5d2440e": "Fäller ut trådarna som kräver din uppmärksamhet.",
   "f877eab08ed8297d": "Misslyckades",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " misslyckad tråd"],
-        "other": [["count"], " misslyckade trådar"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " misslyckad tråd"], "other": [["count"], " misslyckade trådar"] }]],
   "d6bd6e3911feb486": "Fäller ihop de misslyckade trådarna.",
   "0bd5917918dd280c": "Fäller ut de misslyckade trådarna.",
   "5353e855cb7d596e": "Slutförd",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " slutförd tråd"],
-        "other": [["count"], " slutförda trådar"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " slutförd tråd"], "other": [["count"], " slutförda trådar"] }]],
   "39aba18714b768c1": "Fäller ihop de slutförda trådarna.",
   "73cde88db5edbc34": "Fäller ut de slutförda trådarna.",
   "0325345a208bc875": "Aktiva",

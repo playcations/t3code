@@ -7099,55 +7099,19 @@
   "6e2f6a70b9a465b5": "Collapsible Pinned section",
   "8ce64c2db39a264d": "Full thread cards in folders",
   "b71eff6815dfa661": "Layer triage shelves, a collapsible Pinned section, and folder layout options on top of the sidebar and Boring sidebar project folders.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " pinned thread"],
-        "other": [["count"], " pinned threads"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " pinned thread"], "other": [["count"], " pinned threads"] }]],
   "fba35dcd2aeebbfe": "Collapses the pinned threads.",
   "6aee314692865189": "Expands the pinned threads.",
   "80ac5bf9f1a18e25": "Needs you",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " needs-you thread"],
-        "other": [["count"], " needs-you threads"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " needs-you thread"], "other": [["count"], " needs-you threads"] }]],
   "a98bbb35a96fb27f": "Collapses the needs-you threads.",
   "0036e576d5d2440e": "Expands the needs-you threads.",
   "f877eab08ed8297d": "Failed",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " failed thread"],
-        "other": [["count"], " failed threads"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " failed thread"], "other": [["count"], " failed threads"] }]],
   "d6bd6e3911feb486": "Collapses the failed threads.",
   "0bd5917918dd280c": "Expands the failed threads.",
   "5353e855cb7d596e": "Completed",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " completed thread"],
-        "other": [["count"], " completed threads"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " completed thread"], "other": [["count"], " completed threads"] }]],
   "39aba18714b768c1": "Collapses the completed threads.",
   "73cde88db5edbc34": "Expands the completed threads.",
   "0325345a208bc875": "Active",

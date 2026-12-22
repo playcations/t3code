@@ -8208,63 +8208,19 @@
   "6e2f6a70b9a465b5": "Zwijana sekcja Przypięte",
   "8ce64c2db39a264d": "Pełne karty wątków w folderach",
   "b71eff6815dfa661": "Nakłada sekcje segregacji, zwijaną sekcję Przypięte i opcje układu folderów na pasek boczny i foldery projektów.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " przypięty wątek"],
-        "few": [["count"], " przypięte wątki"],
-        "many": [["count"], " przypiętych wątków"],
-        "other": [["count"], " przypiętego wątku"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " przypięty wątek"], "few": [["count"], " przypięte wątki"], "many": [["count"], " przypiętych wątków"], "other": [["count"], " przypiętego wątku"] }]],
   "fba35dcd2aeebbfe": "Zwija przypięte wątki.",
   "6aee314692865189": "Rozwija przypięte wątki.",
   "80ac5bf9f1a18e25": "Wymaga uwagi",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " wątek wymaga uwagi"],
-        "few": [["count"], " wątki wymagają uwagi"],
-        "many": [["count"], " wątków wymaga uwagi"],
-        "other": [["count"], " wątku wymaga uwagi"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " wątek wymaga uwagi"], "few": [["count"], " wątki wymagają uwagi"], "many": [["count"], " wątków wymaga uwagi"], "other": [["count"], " wątku wymaga uwagi"] }]],
   "a98bbb35a96fb27f": "Zwija wątki wymagające uwagi.",
   "0036e576d5d2440e": "Rozwija wątki wymagające uwagi.",
   "f877eab08ed8297d": "Nieudane",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nieudany wątek"],
-        "few": [["count"], " nieudane wątki"],
-        "many": [["count"], " nieudanych wątków"],
-        "other": [["count"], " nieudanego wątku"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " nieudany wątek"], "few": [["count"], " nieudane wątki"], "many": [["count"], " nieudanych wątków"], "other": [["count"], " nieudanego wątku"] }]],
   "d6bd6e3911feb486": "Zwija nieudane wątki.",
   "0bd5917918dd280c": "Rozwija nieudane wątki.",
   "5353e855cb7d596e": "Ukończone",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ukończony wątek"],
-        "few": [["count"], " ukończone wątki"],
-        "many": [["count"], " ukończonych wątków"],
-        "other": [["count"], " ukończonego wątku"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " ukończony wątek"], "few": [["count"], " ukończone wątki"], "many": [["count"], " ukończonych wątków"], "other": [["count"], " ukończonego wątku"] }]],
   "39aba18714b768c1": "Zwija ukończone wątki.",
   "73cde88db5edbc34": "Rozwija ukończone wątki.",
   "0325345a208bc875": "Aktywne",

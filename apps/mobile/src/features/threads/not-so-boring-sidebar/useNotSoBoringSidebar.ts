@@ -1,19 +1,19 @@
 import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
-import type { ThreadListProjectFolders } from "@t3tools/client-runtime/state/thread-list";
+import {
+  buildThreadListRowItems,
+  threadListLayoutTime,
+  type ThreadListProjectFolders,
+  type ThreadListThreadRow,
+} from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedThreadKey } from "../../../lib/scopedEntities";
-import {
-  buildThreadListRowItems,
-  threadListLayoutTime,
-  type ThreadListRowItem,
-  type ThreadListThreadRow,
-} from "../threadList";
+import type { ThreadListRowItem } from "../threadList";
 import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,

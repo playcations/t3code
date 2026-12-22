@@ -3,6 +3,9 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   partitionThreadList,
+  resolveThreadListWokeAt,
+  type ThreadListItem,
+  type ThreadListThreadRow,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
@@ -14,12 +17,7 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import { scopedProjectKey, scopedThreadKey } from "../../../lib/scopedEntities";
-import {
-  resolveThreadListWokeAt,
-  type ThreadListItem,
-  type ThreadListRowItem,
-  type ThreadListThreadRow,
-} from "../threadList";
+import type { ThreadListRowItem } from "../threadList";
 import {
   isNotSoBoringShelfExpanded,
   type NotSoBoringPreferences,

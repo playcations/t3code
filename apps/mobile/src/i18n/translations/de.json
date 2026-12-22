@@ -7751,55 +7751,19 @@
   "6e2f6a70b9a465b5": "Einklappbarer Abschnitt Angeheftet",
   "8ce64c2db39a264d": "Vollständige Thread-Karten in Ordnern",
   "b71eff6815dfa661": "Fügt Triage-Abschnitte, einen einklappbaren Abschnitt Angeheftet und Ordner-Layout-Optionen über der Seitenleiste und den Projektordnern der schlichten Seitenleiste hinzu.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " angehefteter Thread"],
-        "other": [["count"], " angeheftete Threads"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " angehefteter Thread"], "other": [["count"], " angeheftete Threads"] }]],
   "fba35dcd2aeebbfe": "Klappt die angehefteten Threads ein.",
   "6aee314692865189": "Klappt die angehefteten Threads aus.",
   "80ac5bf9f1a18e25": "Handlungsbedarf",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Thread mit Handlungsbedarf"],
-        "other": [["count"], " Threads mit Handlungsbedarf"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " Thread mit Handlungsbedarf"], "other": [["count"], " Threads mit Handlungsbedarf"] }]],
   "a98bbb35a96fb27f": "Klappt die Threads mit Handlungsbedarf ein.",
   "0036e576d5d2440e": "Klappt die Threads mit Handlungsbedarf aus.",
   "f877eab08ed8297d": "Fehlgeschlagen",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " fehlgeschlagener Thread"],
-        "other": [["count"], " fehlgeschlagene Threads"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " fehlgeschlagener Thread"], "other": [["count"], " fehlgeschlagene Threads"] }]],
   "d6bd6e3911feb486": "Klappt die fehlgeschlagenen Threads ein.",
   "0bd5917918dd280c": "Klappt die fehlgeschlagenen Threads aus.",
   "5353e855cb7d596e": "Abgeschlossen",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " abgeschlossener Thread"],
-        "other": [["count"], " abgeschlossene Threads"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " abgeschlossener Thread"], "other": [["count"], " abgeschlossene Threads"] }]],
   "39aba18714b768c1": "Klappt die abgeschlossenen Threads ein.",
   "73cde88db5edbc34": "Klappt die abgeschlossenen Threads aus.",
   "0325345a208bc875": "Aktiv",

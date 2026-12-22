@@ -7591,55 +7591,19 @@
   "6e2f6a70b9a465b5": "Sección Fijados plegable",
   "8ce64c2db39a264d": "Tarjetas completas en carpetas",
   "b71eff6815dfa661": "Añade secciones de triaje, una sección Fijados plegable y opciones de diseño de carpetas sobre la barra lateral y las carpetas de proyecto.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " hilo fijado"],
-        "other": [["count"], " hilos fijados"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " hilo fijado"], "other": [["count"], " hilos fijados"] }]],
   "fba35dcd2aeebbfe": "Contrae los hilos fijados.",
   "6aee314692865189": "Expande los hilos fijados.",
   "80ac5bf9f1a18e25": "Requiere atención",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " hilo que requiere atención"],
-        "other": [["count"], " hilos que requieren atención"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " hilo que requiere atención"], "other": [["count"], " hilos que requieren atención"] }]],
   "a98bbb35a96fb27f": "Contrae los hilos que requieren atención.",
   "0036e576d5d2440e": "Expande los hilos que requieren atención.",
   "f877eab08ed8297d": "Falló",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " hilo fallido"],
-        "other": [["count"], " hilos fallidos"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " hilo fallido"], "other": [["count"], " hilos fallidos"] }]],
   "d6bd6e3911feb486": "Contrae los hilos fallidos.",
   "0bd5917918dd280c": "Expande los hilos fallidos.",
   "5353e855cb7d596e": "Completado",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " hilo completado"],
-        "other": [["count"], " hilos completados"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " hilo completado"], "other": [["count"], " hilos completados"] }]],
   "39aba18714b768c1": "Contrae los hilos completados.",
   "73cde88db5edbc34": "Expande los hilos completados.",
   "0325345a208bc875": "Activos",

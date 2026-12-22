@@ -7555,55 +7555,19 @@
   "6e2f6a70b9a465b5": "Seção Fixados recolhível",
   "8ce64c2db39a264d": "Cartões completos nas pastas",
   "b71eff6815dfa661": "Adiciona seções de triagem, uma seção Fixados recolhível e opções de layout de pastas sobre a barra lateral e as pastas de projeto.",
-  "922db6175bbaef23": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " conversa fixada"],
-        "other": [["count"], " conversas fixadas"]
-      }
-    ]
-  ],
+  "922db6175bbaef23": [["count", "plural", { "one": [["count"], " conversa fixada"], "other": [["count"], " conversas fixadas"] }]],
   "fba35dcd2aeebbfe": "Recolhe as conversas fixadas.",
   "6aee314692865189": "Expande as conversas fixadas.",
   "80ac5bf9f1a18e25": "Precisa de atenção",
-  "d4c45a74cc2e5cc4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " conversa que precisa de atenção"],
-        "other": [["count"], " conversas que precisam de atenção"]
-      }
-    ]
-  ],
+  "d4c45a74cc2e5cc4": [["count", "plural", { "one": [["count"], " conversa que precisa de atenção"], "other": [["count"], " conversas que precisam de atenção"] }]],
   "a98bbb35a96fb27f": "Recolhe as conversas que precisam de atenção.",
   "0036e576d5d2440e": "Expande as conversas que precisam de atenção.",
   "f877eab08ed8297d": "Falhou",
-  "289afda79a3b4191": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " conversa com falha"],
-        "other": [["count"], " conversas com falha"]
-      }
-    ]
-  ],
+  "289afda79a3b4191": [["count", "plural", { "one": [["count"], " conversa com falha"], "other": [["count"], " conversas com falha"] }]],
   "d6bd6e3911feb486": "Recolhe as conversas com falha.",
   "0bd5917918dd280c": "Expande as conversas com falha.",
   "5353e855cb7d596e": "Concluído",
-  "6905df6ac0664289": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " conversa concluída"],
-        "other": [["count"], " conversas concluídas"]
-      }
-    ]
-  ],
+  "6905df6ac0664289": [["count", "plural", { "one": [["count"], " conversa concluída"], "other": [["count"], " conversas concluídas"] }]],
   "39aba18714b768c1": "Recolhe as conversas concluídas.",
   "73cde88db5edbc34": "Expande as conversas concluídas.",
   "0325345a208bc875": "Ativas",

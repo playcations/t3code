@@ -9,7 +9,7 @@ import {
   buildThreadListItems,
   buildThreadListRowItems,
   type ThreadListThreadRow,
-} from "../threadList";
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,
