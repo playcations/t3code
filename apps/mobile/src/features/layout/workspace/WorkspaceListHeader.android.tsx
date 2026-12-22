@@ -6,7 +6,7 @@ import { BackHandler, Keyboard, type TextInputInstance } from "react-native";
 import { AppBar } from "../../../components/ui/AppBar";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
-import { WorkspaceBrandTitle } from "./WorkspaceBrandTitle";
+import { ForkBrandTitle as WorkspaceBrandTitle } from "../../fork-update/ForkBrandTitle.android";
 import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
 import { useRememberThreadSearch } from "../../home/useThreadSearchHistory";
 import {

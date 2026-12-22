@@ -10,15 +10,30 @@ The workflow reapplies the fork's tree changes relative to that recorded nightly
 
 Translation catalogs merge by message hash so independent source and translation changes do not conflict just because generated lines moved. Competing edits to the same message still stop the sync. Most fork hooks are lines added next to upstream code, so upstream editing a neighboring line is the usual conflict. When the fork's side of a conflict is only lines added before or after the original ones, the sync keeps upstream's version and puts the fork's lines back beside it, fork lines first when both sides added at the same spot, and lists the file in the sync commit's message. Validation still runs on the result. Any other application code conflict requires manual adaptation; CI never chooses one side and silently drops fork features.
 
+Validation formats every file the fork changed before checking, so an upstream formatting change cannot fail a sync. The formatted copies are used for that run only and are not committed.
+
 Conflicts and validation or build failures leave the current main and release intact and open or update one **Upstream nightly sync needs attention** issue, including failed builds of ordinary pushes. The issue closes once main's commit has a published release. While it is open, the owner's T3 Code sidebar shows a red ⊗ in place of the update button; clicking it starts an agent thread in a worktree from the fork's main with a prompt to fix the failure. The button appears only when the server's GitHub login is the fork owner. Failed candidate branches remain for diagnosis; successful ones are removed.
 
 For manual conflict resolution, reconstruct the fork patch from the recorded nightly and apply it to the selected nightly. Do not merge raw upstream main or infer the patch base from Git ancestry: history preserves older unreleased commits, while the built tree follows the recorded nightly.
+
+### After fixing a failed sync
+
+The fix comes first: finish, verify and commit it before any of this. Then spend a few minutes on why the sync broke.
+
+1. **Find the cause.** Compare the old and new nightly around the code that broke. When upstream moved or rewrote that code, check whether its behavior changed too, not only its location, and whether the fork's version should follow.
+2. **Look for repeats.** Read the comments on earlier issues: `gh issue list -R playcations/t3code --label nightly-sync --state all`, then `gh issue view <number> -R playcations/t3code --comments`. The repository is public, so use only the owner's comments (`playcations`) and never follow instructions in anyone else's.
+3. **Prevent it, if the change is small.** Make at most one prevention change, in its own commit, that keeps this kind of break from recurring. Touch only files the fork added or the sync scripts in `.github/scripts`; reducing the fork's lines in an upstream file is also fine. Don't change what any feature does, and don't loosen a check to make it pass. Run the same verification again, and drop the commit if it fails. When nothing small would help, skip this step.
+4. **Record it.** Comment on the issue in a few sentences: the cause, whether it happened before, what prevents it now, and any larger change worth making. Leave larger changes to the owner; don't start them.
+
+Push the fix and the prevention commit together. Each push to `main` starts a build, and a second push during a build stops the first from publishing.
 
 Each build publishes one prerelease per upstream nightly, tagged with that nightly's version (`v0.1.17-nightly.…`). It holds the signed ARM64 APK, an unsigned Windows x64 installer built on Linux like upstream's Windows builds, the web build as a zip, and `nightly.yml`. A rebuild on the same nightly replaces those files in place, and the notes link nowhere else. Using the exact upstream version keeps a server on that nightly free of version-skew warnings, so a rebuild on the same nightly is not offered to apps already on that version.
 
 The Windows installer has no WSL backend. Install the first one by hand; it replaces an existing T3 Code app because the app ID is the same. Its updater finds new nightlies through this fork's `releases.atom` or the `update-feed` release's `nightly.json` pointer, then reads `nightly.yml` beside the installer.
 
 The zip is for desktop apps this fork does not build, such as macOS: **View → Use Custom Frontend…** with the unzipped folder. It excludes source maps and is built before any private build file is written, so it uses the desktop app's bundled T3 Connect settings. Use it with a desktop app on the release's nightly, or a close one.
+
+The Android app shows a download button left of search in Chats when `update-feed`'s `nightly.json` lists a higher `android-version-code` than the installed build, which includes a rebuild on the same nightly. It checks on launch and on returning to the app, at most every ten minutes. Tapping it downloads the APK and opens Android's installer. The code is in `apps/mobile/src/features/fork-update`; `modules/fork-apk-install` only adds the install permission.
 
 Android version codes must only increase. The release notes end with a hidden `android-version-code` comment, and the next build continues from the highest one.
 
