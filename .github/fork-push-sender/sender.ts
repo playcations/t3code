@@ -492,6 +492,7 @@ const fcmLayer = Layer.unwrap(
             cloudMintPublicKey: "",
             managedEndpointBaseDomain: undefined,
             managedEndpointNamespace: undefined,
+            managedEndpointConnectorTokenKey: Redacted.make(""),
           }),
         ),
       ),
