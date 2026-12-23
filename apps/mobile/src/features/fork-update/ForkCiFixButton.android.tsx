@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/operations";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { CircleX } from "@t3tools/client-runtime/thread-group-editor";
 import { ThreadId } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -18,7 +19,6 @@ import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Pressable } from "react-native";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { isAppActive, subscribeAppActive } from "../../lib/appState";
 import {
@@ -37,6 +37,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useStickyComposerModelSelection } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { waitForThreadShell } from "../threads/threadForkNavigation";
+import { LucideIcon } from "./LucideIcon.android";
 
 const ISSUE_REFRESH_MS = 10 * 60_000;
 
@@ -165,12 +166,7 @@ function OwnerFixButton({ project }: { readonly project: EnvironmentProject }) {
       className="h-12 w-12 items-center justify-center"
       style={{ opacity: starting ? 0.5 : 1 }}
     >
-      <SymbolView
-        name="xmark.circle"
-        size={24}
-        tintColorClassName="accent-danger-foreground"
-        type="monochrome"
-      />
+      <LucideIcon icon={CircleX} size={24} colorClassName="accent-danger-foreground" />
     </Pressable>
   );
 }

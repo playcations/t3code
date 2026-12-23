@@ -163,3 +163,6 @@ export function editedThreadGroup(draft: Draft): ThreadGroup | null {
     ? { id, name, icon: { kind, text, color } }
     : null;
 }
+
+/** Fork: the icons web draws for updates and the CI fix button, so mobile draws the same ones. */
+export { Check, CircleX, Download, RotateCw } from "lucide";
