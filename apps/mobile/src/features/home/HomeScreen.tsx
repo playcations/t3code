@@ -72,11 +72,10 @@ import { useWorkspaceListEmptyTopInset } from "../layout/workspace/workspace-lis
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useThreadListSearchMatches } from "../threads/useThreadListSearchMatches";
-import {
-  useThreadListProjectFolders,
-  useThreadList,
-  useThreadListSnoozePresets,
-} from "../threads/useThreadList";
+import { useThreadListProjectFolders, useThreadListSnoozePresets } from "../threads/useThreadList";
+import { isNotSoBoringListItem } from "../threads/not-so-boring-sidebar/logic";
+import { renderNotSoBoringListItem } from "../threads/not-so-boring-sidebar/NotSoBoringShelfHeader";
+import { useThreadList } from "../threads/not-so-boring-sidebar/useThreadList";
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
@@ -111,13 +110,6 @@ import {
   type ThreadListShelfSpacerItem,
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
-import {
-  isNotSoBoringListItem,
-  notSoBoringListItemsAreEqual,
-  type NotSoBoringListItem,
-} from "../threads/not-so-boring-sidebar/logic";
-import { renderNotSoBoringListItem } from "../threads/not-so-boring-sidebar/NotSoBoringShelfHeader";
-import { useNotSoBoringSidebar } from "../threads/not-so-boring-sidebar/useNotSoBoringSidebar";
 import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
@@ -204,7 +196,7 @@ interface HomeScreenProps {
 
 const ESTIMATED_THREAD_LIST_ROW_HEIGHT = 72;
 
-type HomeListItem = ThreadListRowItem | ThreadListShelfSpacerItem | NotSoBoringListItem;
+type HomeListItem = ThreadListRowItem | ThreadListShelfSpacerItem;
 // Rows away from the viewport skip their swipe actions (see
 // swipe-row-activation), so render further ahead: a fast fling then reaches
 // rows that are already built instead of rows still being rebuilt.
@@ -535,26 +527,14 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const notSoBoring = useNotSoBoringSidebar({
-    threads: props.threads,
-    environmentId: props.selectedEnvironmentId,
-    projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
-    searchQuery: props.searchQuery,
-    queuedThreadKeys,
-    now,
-    boringSidebarEnabled,
-    projectFolders,
-    folderScopeByKey,
-    selectedThreadKey,
-  });
   const {
     layout: threadListLayout,
-    items: upstreamThreadListItems,
+    items: threadListItems,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
   } = useThreadList({
-    threads: notSoBoring.remainingThreads,
+    threads: props.threads,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
@@ -574,7 +554,8 @@ export function HomeScreen(props: HomeScreenProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    projectFolders: notSoBoring.projectFolders,
+    projectFolders,
+    folderScopeByKey,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -595,7 +576,6 @@ export function HomeScreen(props: HomeScreenProps) {
     }
     onSelectThread(thread);
   };
-  const threadListItems = notSoBoring.enhanceListItems(upstreamThreadListItems);
   const visibleThreads = threadListItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
   );
@@ -675,11 +655,7 @@ export function HomeScreen(props: HomeScreenProps) {
     scopedProjectGroup?.key ?? null,
     () => listRef.current?.getState(),
   );
-  useThreadJumpShortcuts(
-    threadListItems.filter(isThreadListRowItem),
-    selectThread,
-    props.onSelectPendingTask,
-  );
+  useThreadJumpShortcuts(threadListItems, selectThread, props.onSelectPendingTask);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the list's visible range after commit to enable swipe gestures on those rows
   useEffect(() => {
     if (swipeEnabled) activateVisibleRows(homeListItems);
@@ -692,20 +668,12 @@ export function HomeScreen(props: HomeScreenProps) {
     if (isThreadListRowItem(previous) && isThreadListRowItem(item)) {
       return threadListRowsAreEqual(previous, item);
     }
-    if (isNotSoBoringListItem(previous) && isNotSoBoringListItem(item)) {
-      return notSoBoringListItemsAreEqual(previous, item);
-    }
     return false;
   };
 
   const renderItem = ({ item }: { readonly item: HomeListItem }) => {
-    if (isNotSoBoringListItem(item)) {
-      return renderNotSoBoringListItem({
-        item,
-        pane: sidebarSurface ? "sidebar" : "screen",
-        onToggleShelf: notSoBoring.toggleShelf,
-      });
-    }
+    if (isNotSoBoringListItem(item))
+      return renderNotSoBoringListItem(item, sidebarSurface ? "sidebar" : "screen");
     if (item.type === "list-shelf-spacer") {
       return <ThreadListShelfSpacer store={shelfAnchor.store} />;
     }

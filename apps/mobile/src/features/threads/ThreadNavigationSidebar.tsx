@@ -61,11 +61,10 @@ import {
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { useWorkspaceState } from "../../state/workspace";
 import { useSavedEnvironmentLabels } from "../../state/use-remote-environment-registry";
-import {
-  useThreadListProjectFolders,
-  useThreadList,
-  useThreadListSnoozePresets,
-} from "./useThreadList";
+import { useThreadListProjectFolders, useThreadListSnoozePresets } from "./useThreadList";
+import { isNotSoBoringListItem } from "./not-so-boring-sidebar/logic";
+import { renderNotSoBoringListItem } from "./not-so-boring-sidebar/NotSoBoringShelfHeader";
+import { useThreadList } from "./not-so-boring-sidebar/useThreadList";
 import { useSidebarRowThreadKey } from "./useSidebarRowThreadKey";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { requestThreadMessageJump } from "./threadMessageJump";
@@ -111,13 +110,6 @@ import {
   type ThreadListShelfSpacerItem,
 } from "./thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "./thread-list-scroll-anchor";
-import {
-  isNotSoBoringListItem,
-  notSoBoringListItemsAreEqual,
-  type NotSoBoringListItem,
-} from "./not-so-boring-sidebar/logic";
-import { renderNotSoBoringListItem } from "./not-so-boring-sidebar/NotSoBoringShelfHeader";
-import { useNotSoBoringSidebar } from "./not-so-boring-sidebar/useNotSoBoringSidebar";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RecentSearchList } from "../home/RecentSearchList";
@@ -128,7 +120,6 @@ import { useThreadListSelection } from "./ThreadListSelectionBar";
 type SidebarListItem =
   | ThreadListRowItem
   | ThreadListShelfSpacerItem
-  | NotSoBoringListItem
   | {
       readonly type: "list-show-more";
       readonly key: string;
@@ -380,26 +371,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = useThreadListSnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
-  const notSoBoring = useNotSoBoringSidebar({
-    threads: launchingThreads,
-    environmentId: options.selectedEnvironmentId,
-    projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
-    searchQuery: props.searchQuery,
-    queuedThreadKeys,
-    now,
-    boringSidebarEnabled,
-    projectFolders,
-    folderScopeByKey,
-    selectedThreadKey,
-  });
   const {
     layout: threadListLayout,
-    items: upstreamThreadListItems,
+    items: threadListItems,
     contentOnlyThreadKeys,
     olderSettledShelf,
     olderSettledFailed,
   } = useThreadList({
-    threads: notSoBoring.remainingThreads,
+    threads: launchingThreads,
     pendingTasks,
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
@@ -419,13 +398,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    projectFolders: notSoBoring.projectFolders,
+    projectFolders,
+    folderScopeByKey,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
     toggledGroupKeys,
   });
-  const threadListItems = notSoBoring.enhanceListItems(upstreamThreadListItems);
   const visibleThreads = threadListItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
   );
@@ -559,11 +538,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     threadSwipes,
     listedThreadGroups,
   };
-  useThreadJumpShortcuts(
-    threadListItems.filter(isThreadListRowItem),
-    handleSelectThread,
-    props.onOpenPendingTask,
-  );
+  useThreadJumpShortcuts(threadListItems, handleSelectThread, props.onOpenPendingTask);
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
     if (previous.type === "list-shelf-spacer" && item.type === "list-shelf-spacer") {
       return true;
@@ -571,22 +546,13 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     if (isThreadListRowItem(previous) && isThreadListRowItem(item)) {
       return threadListRowsAreEqual(previous, item);
     }
-    if (isNotSoBoringListItem(previous) && isNotSoBoringListItem(item)) {
-      return notSoBoringListItemsAreEqual(previous, item);
-    }
     if (previous.type === "list-show-more" && item.type === "list-show-more") {
       return previous.hiddenCount === item.hiddenCount && previous.state === item.state;
     }
     return false;
   };
   const renderListItem = ({ item }: { readonly item: SidebarListItem }) => {
-    if (isNotSoBoringListItem(item)) {
-      return renderNotSoBoringListItem({
-        item,
-        pane: "sidebar",
-        onToggleShelf: notSoBoring.toggleShelf,
-      });
-    }
+    if (isNotSoBoringListItem(item)) return renderNotSoBoringListItem(item, "sidebar");
     switch (item.type) {
       case "list-shelf-spacer":
         return <ThreadListShelfSpacer store={shelfAnchor.store} />;

@@ -5,6 +5,7 @@ import {
   buildThreadListRowItems,
   threadListLayoutTime,
   type ThreadListProjectFolders,
+  type ThreadListRowItem,
   type ThreadListThreadRow,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
@@ -13,7 +14,7 @@ import { useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedThreadKey } from "../../../lib/scopedEntities";
-import type { ThreadListRowItem } from "../threadList";
+import type { PendingNewTask } from "../../../state/use-pending-new-tasks";
 import {
   buildNotSoBoringSectionThreadItems,
   createNotSoBoringInboxHold,
@@ -51,7 +52,7 @@ export function useNotSoBoringSidebar(input: {
   readonly selectedThreadKey: string | null;
 }) {
   const messages = useMessages();
-  const { loaded, preferences, toggleShelf } = useNotSoBoringPreferences();
+  const { loaded, preferences } = useNotSoBoringPreferences();
   const [resolveInboxHold] = useState(createNotSoBoringInboxHold);
   const searching = foldSearchQuery(input.searchQuery).length > 0;
   const anyClaimEnabled =
@@ -177,8 +178,8 @@ export function useNotSoBoringSidebar(input: {
   );
 
   const enhanceListItems = (
-    upstreamItems: ReadonlyArray<ThreadListRowItem>,
-  ): ReadonlyArray<ThreadListRowItem | NotSoBoringListItem> =>
+    upstreamItems: ReadonlyArray<ThreadListRowItem<PendingNewTask>>,
+  ): ReadonlyArray<ThreadListRowItem<PendingNewTask> | NotSoBoringListItem> =>
     enhanceThreadListWithNotSoBoring({
       upstreamItems,
       sections: partitioned.sections,
@@ -194,7 +195,5 @@ export function useNotSoBoringSidebar(input: {
     remainingThreads: partitioned.remainingThreads,
     projectFolders,
     enhanceListItems,
-    toggleShelf,
-    preferences,
   };
 }

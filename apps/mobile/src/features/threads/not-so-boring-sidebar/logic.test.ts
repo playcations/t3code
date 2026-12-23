@@ -362,6 +362,48 @@ describe("not-so-boring-sidebar overlay", () => {
     expect(closedSection[0]).toMatchObject({ count: 2 });
   });
 
+  it("keeps a failed or rate-limited thread in its group instead of moving it to Failed", () => {
+    const group = { id: "g1", name: "Release" };
+    const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt" };
+    const failed = {
+      latestRun: {
+        runId: RunId.make("run-failed"),
+        status: "failed" as const,
+        requestedAt: "2026-12-06T10:00:00.000Z",
+        startedAt: "2026-12-06T10:00:00.000Z",
+        completedAt: "2026-12-06T10:05:00.000Z",
+        assistantMessageId: null,
+      },
+      lastVisitedAt: "2026-12-06T09:00:00.000Z",
+    };
+    const threads = [
+      makeThread({
+        id: ThreadId.make("grouped-failed"),
+        title: "Failed",
+        modelSelection,
+        group,
+        ...failed,
+      }),
+      makeThread({ id: ThreadId.make("grouped-idle"), title: "Idle", modelSelection, group }),
+      makeThread({ id: ThreadId.make("alone-failed"), title: "Alone", ...failed }),
+    ];
+    const { items } = runPipeline({
+      threads,
+      preferences: { enabled: true },
+      boringSidebarEnabled: false,
+    });
+    expect(
+      items.map((item) => (item.type === "list-thread" ? item.item.thread.id : item.type)),
+    ).toEqual([
+      "fork-nsb-shelf",
+      "alone-failed",
+      "fork-nsb-active-divider",
+      "list-group",
+      "grouped-failed",
+      "grouped-idle",
+    ]);
+  });
+
   it("holds an opened completed thread in Completed until another thread is selected", () => {
     const hold = createNotSoBoringInboxHold();
     const unreadCompleted = makeThread({

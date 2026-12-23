@@ -8,6 +8,7 @@ import {
   type ThreadListItem,
   type ThreadListThreadRow,
   type ThreadListProjectFolders,
+  type ThreadListRowItem as SharedThreadListRowItem,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
@@ -18,12 +19,14 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import { scopedProjectKey, scopedThreadKey } from "../../../lib/scopedEntities";
-import type { ThreadListRowItem } from "../threadList";
+import type { PendingNewTask } from "../../../state/use-pending-new-tasks";
 import {
   isNotSoBoringShelfExpanded,
   type NotSoBoringPreferences,
   type NotSoBoringShelfKind,
 } from "./types";
+
+type ThreadListRowItem = SharedThreadListRowItem<PendingNewTask>;
 
 export const NOT_SO_BORING_INBOX_KINDS = ["needsYou", "failed", "completed"] as const;
 export type NotSoBoringInboxKind = (typeof NOT_SO_BORING_INBOX_KINDS)[number];
@@ -246,6 +249,9 @@ export function partitionNotSoBoringThreads(input: {
 
   if (anyInboxEnabled) {
     for (const thread of eligibleThreads) {
+      // Taking one thread would split its group, as upstream's Working shelf avoids too. The row
+      // and the group's heading show its status. Project folders list no groups to split.
+      if (thread.group && !input.boringSidebarEnabled) continue;
       const key = scopedThreadKey(thread.environmentId, thread.id);
       let kind = resolveNotSoBoringInboxKind(thread, inboxFlags);
       if (kind === null && held !== null && held.key === key && inboxFlags[held.kind]) {

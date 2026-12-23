@@ -5,8 +5,12 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { cn } from "../../../lib/cn";
-import type { NotSoBoringListItem, NotSoBoringShelfListItem } from "./logic";
-import type { NotSoBoringShelfKind } from "./preferences";
+import {
+  notSoBoringListItemsAreEqual,
+  type NotSoBoringListItem,
+  type NotSoBoringShelfListItem,
+} from "./logic";
+import { toggleNotSoBoringShelf } from "./preferences";
 
 const SHELF_COPY = {
   pinned: {
@@ -89,69 +93,79 @@ const STATUS_COUNT_STYLE = {
   },
 } as const;
 
-const NotSoBoringShelfHeader = memo(function NotSoBoringShelfHeader(props: {
-  readonly item: NotSoBoringShelfListItem;
-  readonly pane?: "screen" | "sidebar";
-  readonly onToggle: (kind: NotSoBoringShelfKind) => void;
-}) {
-  const m = useMessages();
-  const { item } = props;
-  const copy = SHELF_COPY[item.kind];
-  const sidebarPane = props.pane === "sidebar";
-  const textToneClassName = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
-  const statusStyle =
-    item.showStatusCount && !item.expanded && (item.kind === "working" || item.kind === "completed")
-      ? STATUS_COUNT_STYLE[item.kind]
-      : null;
+const NotSoBoringShelfHeader = memo(
+  function NotSoBoringShelfHeader(props: {
+    readonly item: NotSoBoringShelfListItem;
+    readonly pane?: "screen" | "sidebar";
+  }) {
+    const m = useMessages();
+    const { item } = props;
+    const copy = SHELF_COPY[item.kind];
+    const sidebarPane = props.pane === "sidebar";
+    const textToneClassName = sidebarPane
+      ? "text-drawer-foreground-muted"
+      : "text-foreground-muted";
+    const statusStyle =
+      item.showStatusCount &&
+      !item.expanded &&
+      (item.kind === "working" || item.kind === "completed")
+        ? STATUS_COUNT_STYLE[item.kind]
+        : null;
 
-  return (
-    <Pressable
-      accessibilityHint={m(item.expanded ? copy.collapse : copy.expand)}
-      accessibilityLabel={m(copy.count({ count: item.count }))}
-      accessibilityRole="button"
-      accessibilityState={{
-        disabled: item.disabled,
-        expanded: item.expanded,
-      }}
-      className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
-      disabled={item.disabled}
-      onPress={() => props.onToggle(item.kind)}
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-    >
-      <Text
-        className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
-        numberOfLines={1}
+    return (
+      <Pressable
+        accessibilityHint={m(item.expanded ? copy.collapse : copy.expand)}
+        accessibilityLabel={m(copy.count({ count: item.count }))}
+        accessibilityRole="button"
+        accessibilityState={{
+          disabled: item.disabled,
+          expanded: item.expanded,
+        }}
+        className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
+        disabled={item.disabled}
+        onPress={() => toggleNotSoBoringShelf(item.kind)}
+        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
       >
-        {m(copy.label)}
-      </Text>
-      {statusStyle ? (
-        <View className="flex-row items-center gap-0.5">
-          <SymbolView
-            name={statusStyle.icon}
-            size={12}
-            tintColorClassName={statusStyle.tintClassName}
-            type="monochrome"
-            weight="semibold"
-          />
-          <Text className={cn("text-xs font-t3-medium tabular-nums", statusStyle.textClassName)}>
+        <Text
+          className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
+          numberOfLines={1}
+        >
+          {m(copy.label)}
+        </Text>
+        {statusStyle ? (
+          <View className="flex-row items-center gap-0.5">
+            <SymbolView
+              name={statusStyle.icon}
+              size={12}
+              tintColorClassName={statusStyle.tintClassName}
+              type="monochrome"
+              weight="semibold"
+            />
+            <Text className={cn("text-xs font-t3-medium tabular-nums", statusStyle.textClassName)}>
+              {item.count}
+            </Text>
+          </View>
+        ) : (
+          <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>
             {item.count}
           </Text>
-        </View>
-      ) : (
-        <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>{item.count}</Text>
-      )}
-      <SymbolView
-        name="chevron.down"
-        size={12}
-        tintColorClassName={
-          sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
-        }
-        type="monochrome"
-        style={{ transform: [{ rotate: item.expanded ? "0deg" : "-90deg" }] }}
-      />
-    </Pressable>
-  );
-});
+        )}
+        <SymbolView
+          name="chevron.down"
+          size={12}
+          tintColorClassName={
+            sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
+          }
+          type="monochrome"
+          style={{ transform: [{ rotate: item.expanded ? "0deg" : "-90deg" }] }}
+        />
+      </Pressable>
+    );
+    // Every list update builds new items, so compare what the header shows.
+  },
+  (previous, next) =>
+    previous.pane === next.pane && notSoBoringListItemsAreEqual(previous.item, next.item),
+);
 
 const NotSoBoringActiveDivider = memo(function NotSoBoringActiveDivider(props: {
   readonly pane?: "screen" | "sidebar";
@@ -175,15 +189,10 @@ const NotSoBoringActiveDivider = memo(function NotSoBoringActiveDivider(props: {
   );
 });
 
-export function renderNotSoBoringListItem(input: {
-  readonly item: NotSoBoringListItem;
-  readonly pane?: "screen" | "sidebar";
-  readonly onToggleShelf: (kind: NotSoBoringShelfKind) => void;
-}) {
-  if (input.item.type === "fork-nsb-active-divider") {
-    return <NotSoBoringActiveDivider pane={input.pane} />;
-  }
-  return (
-    <NotSoBoringShelfHeader item={input.item} pane={input.pane} onToggle={input.onToggleShelf} />
+export function renderNotSoBoringListItem(item: NotSoBoringListItem, pane: "screen" | "sidebar") {
+  return item.type === "fork-nsb-active-divider" ? (
+    <NotSoBoringActiveDivider pane={pane} />
+  ) : (
+    <NotSoBoringShelfHeader item={item} pane={pane} />
   );
 }

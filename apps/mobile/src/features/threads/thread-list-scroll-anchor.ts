@@ -1,12 +1,10 @@
 import { useRef } from "react";
-import type { NotSoBoringListItem } from "./not-so-boring-sidebar/logic";
 import type { ThreadListRowItem } from "./threadList";
 import type { ThreadListShelfSpacerItem } from "./thread-list-shelf-anchor";
 
 type ScrollAnchorItem =
   | ThreadListRowItem
   | ThreadListShelfSpacerItem
-  | NotSoBoringListItem
   | { readonly type: "list-show-more"; readonly key: string };
 
 interface AnchorSnapshot<ItemT extends ScrollAnchorItem> {

@@ -13,10 +13,13 @@ import { mSource, msg, part as gtPart, plural } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
+import type { NotSoBoringListItem } from "./not-so-boring-sidebar/logic";
 
-export type ThreadListRowItem = SharedThreadListRowItem<PendingNewTask>;
+export type ThreadListRowItem = SharedThreadListRowItem<PendingNewTask> | NotSoBoringListItem;
 
-export function isThreadListRowItem(value: { readonly type: string }): value is ThreadListRowItem {
+export function isThreadListRowItem(value: {
+  readonly type: string;
+}): value is SharedThreadListRowItem<PendingNewTask> {
   return (
     value.type === "list-thread" ||
     value.type === "list-group" ||
