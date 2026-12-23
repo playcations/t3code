@@ -44,6 +44,6 @@ Upstream changes arrive with every nightly, so the fork keeps its edits to upstr
 - Build each feature on its own branch and merge it into `main`.
 - Put fork code in new files and touch upstream files only to hook it in.
 - Only add to upstream's sidebar. A fork section must not split a thread group, bring back a thread upstream hides, or drop anything a row shows. On mobile, the sections wrap upstream's list in `not-so-boring-sidebar/useThreadList.ts`, so its new list features carry over.
-- Reuse upstream's look. When web, desktop or mobile already shows something, use the same icon, states and colours on the other clients. Don't design new ones unless asked.
+- Reuse upstream's look. When web, desktop or mobile already shows something, use the same icon asset, states and colours on the other clients, not a lookalike from another icon set. Don't design new ones unless asked.
 - Leave every `package.json` as upstream has it. A changed one makes each build resolve all dependencies afresh, so an unrelated package release could fail it.
 - `.github` belongs to the fork, so upstream never conflicts with it. That's why this page is here instead of the root `README.md`. GitHub shows it on the repository's front page.

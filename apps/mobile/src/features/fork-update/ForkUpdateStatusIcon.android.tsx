@@ -1,14 +1,14 @@
+import { Check, Download, RotateCw } from "@t3tools/client-runtime/thread-group-editor";
 import { View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
-import { withUniwind } from "uniwind";
+import { Circle } from "react-native-svg";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { LucideIcon, ThemedSvg } from "./LucideIcon.android";
 
-const ThemedSvg = withUniwind(Svg);
+const ICON_COLOR = "accent-header-foreground";
 const RING_RADIUS = 14;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-/** Web's `DesktopUpdateStatusIcon` for the app bar: same states, scaled from 16px icons to 24. */
+/** Web's `DesktopUpdateStatusIcon` for the app bar: same icons and states, scaled from 16px icons to 24. */
 export function ForkUpdateStatusIcon(props: {
   /** 0-100 while downloading, otherwise null. */
   readonly percent: number | null;
@@ -24,7 +24,7 @@ export function ForkUpdateStatusIcon(props: {
             height={48}
             viewBox="0 0 32 32"
             fill="none"
-            colorClassName="accent-header-foreground"
+            colorClassName={ICON_COLOR}
           >
             <Circle
               cx={16}
@@ -46,40 +46,24 @@ export function ForkUpdateStatusIcon(props: {
             />
           </ThemedSvg>
         </View>
-        <HeaderSymbol name="tray.and.arrow.down" />
+        <LucideIcon icon={Download} size={24} colorClassName={ICON_COLOR} />
       </View>
     );
   }
   if (props.downloaded) {
     return (
       <View>
-        <HeaderSymbol name="arrow.clockwise" />
-        <View className="absolute -bottom-1.5 -right-1.5 size-4 items-center justify-center rounded-full bg-header-foreground">
-          <SymbolView
-            name="checkmark"
-            size={12}
-            tintColorClassName="accent-header"
-            type="monochrome"
-          />
+        <LucideIcon icon={RotateCw} size={24} colorClassName={ICON_COLOR} trimStart={15} />
+        <View className="absolute -bottom-1.5 -right-1.5 size-[15px] items-center justify-center rounded-full bg-header-foreground">
+          <LucideIcon icon={Check} size={12} colorClassName="accent-header" strokeWidth={3} />
         </View>
       </View>
     );
   }
   return (
     <View>
-      <HeaderSymbol name="tray.and.arrow.down" />
-      <View className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-header bg-header-foreground" />
+      <LucideIcon icon={Download} size={24} colorClassName={ICON_COLOR} />
+      <View className="absolute -right-1.5 -top-1.5 size-[15px] rounded-full border-[3px] border-header bg-header-foreground" />
     </View>
-  );
-}
-
-function HeaderSymbol(props: { readonly name: "tray.and.arrow.down" | "arrow.clockwise" }) {
-  return (
-    <SymbolView
-      name={props.name}
-      size={24}
-      tintColorClassName="accent-header-foreground"
-      type="monochrome"
-    />
   );
 }
