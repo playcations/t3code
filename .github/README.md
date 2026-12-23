@@ -33,7 +33,7 @@ The **Not-so-boring sidebar** is off by default. Turn it on in **Settings → La
 ### Builds
 
 - Each new upstream nightly is rebuilt with the fork's changes and published here. If the changes conflict or the build fails, `main` and the last release stay as they were and an issue opens.
-- While that issue is open, the fork owner's sidebar shows a red ⊗ in place of the update button. Clicking it starts an agent thread that fixes the failure.
+- While that issue is open, the fork owner sees a red ⊗ in place of the update button on web and desktop, and at the top of Chats on Android. Clicking it starts an agent thread that fixes the failure.
 
 [FORK_ANDROID.md](FORK_ANDROID.md) covers how the sync, releases and notifications work.
 
@@ -43,4 +43,6 @@ Upstream changes arrive with every nightly, so the fork keeps its edits to upstr
 
 - Build each feature on its own branch and merge it into `main`.
 - Put fork code in new files and touch upstream files only to hook it in.
+- Only add to upstream's sidebar. A fork section must not split a thread group, bring back a thread upstream hides, or drop anything a row shows. On mobile, the sections wrap upstream's list in `not-so-boring-sidebar/useThreadList.ts`, so its new list features carry over.
+- Leave every `package.json` as upstream has it. A changed one makes each build resolve all dependencies afresh, so an unrelated package release could fail it.
 - `.github` belongs to the fork, so upstream never conflicts with it. That's why this page is here instead of the root `README.md`. GitHub shows it on the repository's front page.

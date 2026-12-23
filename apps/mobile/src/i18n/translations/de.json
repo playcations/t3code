@@ -6169,6 +6169,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "von ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "Auf diesem Rechner ist kein Modell verfügbar.",
+  "3287de62fc109760": "Fix-Thread konnte nicht gestartet werden",
+  "05dd287315e400b9": "Fork-CI schlägt fehl. Fix-Thread öffnen",
   "da26d922c7e1895b": ["Stopp für ", ["name"], " erzwingen"],
   "c4664e872a13bbbb": "Threads nach Umgebung filtern",
   "52df2c66071357de": "Threads nach Projekt filtern",

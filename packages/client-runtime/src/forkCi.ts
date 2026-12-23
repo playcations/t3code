@@ -1,6 +1,11 @@
 import {
+  DEFAULT_PROVIDER_INTERACTION_MODE,
   EnvironmentId,
+  MessageId,
+  type ModelSelection,
+  type ProjectId,
   type RepositoryIdentity,
+  type RuntimeMode,
   repositoryGroupingKeyOf,
   type SourceControlDiscoveryResult,
   ThreadId,
@@ -15,7 +20,7 @@ import * as Schema from "effect/Schema";
 const FORK_OWNER = "playcations";
 const FORK_REPOSITORY = `${FORK_OWNER}/t3code`;
 /** The fork's remote in the owner's checkout; the fix worktree starts from its main. */
-export const FORK_BASE_REF = `${FORK_OWNER}/main`;
+const FORK_BASE_REF = `${FORK_OWNER}/main`;
 const T3CODE_REPOSITORY_KEYS = new Set([
   "github.com/pingdotgg/t3code",
   `github.com/${FORK_REPOSITORY}`,
@@ -86,7 +91,7 @@ export function rememberedFixThread(saved: ForkCiFixThread, issue: ForkCiIssue):
   return saved !== null && saved.issue === issue.number ? saved : null;
 }
 
-export function forkCiFixPrompt(issue: ForkCiIssue): string {
+function forkCiFixPrompt(issue: ForkCiIssue): string {
   return [
     `The fork's nightly CI is failing. Tracking issue: ${issue.html_url}`,
     "",
@@ -98,4 +103,58 @@ export function forkCiFixPrompt(issue: ForkCiIssue): string {
     '5. Commit the fix with a conventional message, then follow "After fixing a failed sync" in .github/FORK_ANDROID.md before pushing.',
     `6. Push everything at once with \`git push ${FORK_OWNER} HEAD:main\` (fetch and rebase first if main moved). Reply with the new workflow run link. The issue closes itself when a run passes.`,
   ].join("\n");
+}
+
+const fixThreadTitle = (issue: ForkCiIssue) => `Fix fork nightly CI (#${issue.number})`;
+
+/** The fix thread for this issue, whichever device started it. */
+export function findFixThread<
+  T extends { readonly title: string; readonly archivedAt: string | null },
+>(threads: ReadonlyArray<T>, issue: ForkCiIssue): T | undefined {
+  const title = fixThreadTitle(issue);
+  return threads.find((thread) => thread.archivedAt === null && thread.title === title);
+}
+
+/** The first turn of a fix thread, in a new worktree from the fork's main. */
+export function forkCiFixTurn(input: {
+  readonly issue: ForkCiIssue;
+  readonly project: { readonly id: ProjectId; readonly workspaceRoot: string };
+  readonly threadId: ThreadId;
+  readonly messageId: string;
+  readonly createdAt: string;
+  readonly modelSelection: ModelSelection;
+  readonly runtimeMode: RuntimeMode;
+}) {
+  const settings = {
+    modelSelection: input.modelSelection,
+    runtimeMode: input.runtimeMode,
+    interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+  };
+  return {
+    threadId: input.threadId,
+    message: {
+      messageId: MessageId.make(input.messageId),
+      role: "user" as const,
+      text: forkCiFixPrompt(input.issue),
+      attachments: [],
+    },
+    ...settings,
+    bootstrap: {
+      createThread: {
+        projectId: input.project.id,
+        title: fixThreadTitle(input.issue),
+        ...settings,
+        branch: null,
+        worktreePath: null,
+        createdAt: input.createdAt,
+      },
+      prepareWorktree: {
+        projectCwd: input.project.workspaceRoot,
+        baseBranch: FORK_BASE_REF,
+        requireWorktree: true,
+      },
+      runSetupScript: true,
+    },
+    createdAt: input.createdAt,
+  };
 }

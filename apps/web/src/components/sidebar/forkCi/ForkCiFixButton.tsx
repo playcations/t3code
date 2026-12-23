@@ -1,5 +1,15 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  ForkCiFixThread,
+  type ForkCiIssue,
+  findFixThread,
+  findForkProject,
+  forkCiFixTurn,
+  forkCiIssueAtom,
+  isForkOwner,
+  rememberedFixThread,
+} from "@t3tools/client-runtime/operations";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -14,27 +24,16 @@ import { useLiveRefresh } from "../../../hooks/useLiveRefresh";
 import { useLocalStorage } from "../../../hooks/useLocalStorage";
 import { newMessageId, newThreadId } from "../../../lib/utils";
 import { resolveProjectDefaultProviderModelSelection } from "../../../providerInstances";
-import { useProjects } from "../../../state/entities";
+import { readThreadShells, useProjects } from "../../../state/entities";
 import { readEnvironment, readEnvironmentProviders } from "../../../state/environments";
 import { useEnvironmentQuery } from "../../../state/query";
 import { sourceControlEnvironment } from "../../../state/sourceControl";
 import { threadEnvironment } from "../../../state/threads";
 import { useOrchestrationCommand } from "../../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../../threadRoutes";
-import { DEFAULT_INTERACTION_MODE } from "../../../types";
 import { SharedTooltipTrigger } from "../../ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "../../ui/sidebar";
 import { toastManager } from "../../ui/toast";
-import {
-  FORK_BASE_REF,
-  ForkCiFixThread,
-  type ForkCiIssue,
-  findForkProject,
-  forkCiFixPrompt,
-  forkCiIssueAtom,
-  isForkOwner,
-  rememberedFixThread,
-} from "./logic";
 
 const FIX_THREAD_KEY = "t3code:fork-ci-fix-thread";
 const ISSUE_REFRESH_MS = 10 * 60_000;
@@ -106,39 +105,16 @@ export function ForkCiFixButton({ fallback }: { readonly fallback: ReactNode }) 
     const defaults = newThreadDefaults(target);
     if (defaults === null) throw new Error(gt`No model is available on this machine.`);
     const threadId = newThreadId();
-    const title = `Fix fork nightly CI (#${failure.number})`;
-    const createdAt = new Date().toISOString();
     const result = await startTurn({
       environmentId: target.environmentId,
-      input: {
+      input: forkCiFixTurn({
+        issue: failure,
+        project: target,
         threadId,
-        message: {
-          messageId: newMessageId(),
-          role: "user",
-          text: forkCiFixPrompt(failure),
-          attachments: [],
-        },
+        messageId: newMessageId(),
+        createdAt: new Date().toISOString(),
         ...defaults,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        bootstrap: {
-          createThread: {
-            projectId: target.id,
-            title,
-            ...defaults,
-            interactionMode: DEFAULT_INTERACTION_MODE,
-            branch: null,
-            worktreePath: null,
-            createdAt,
-          },
-          prepareWorktree: {
-            projectCwd: target.workspaceRoot,
-            baseBranch: FORK_BASE_REF,
-            requireWorktree: true,
-          },
-          runSetupScript: true,
-        },
-        createdAt,
-      },
+      }),
     });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     setSaved({
@@ -150,9 +126,13 @@ export function ForkCiFixButton({ fallback }: { readonly fallback: ReactNode }) 
   };
 
   const openFixThread = async () => {
+    // The phone may have started the fix since this device last looked.
+    const elsewhere = existing ? undefined : findFixThread(readThreadShells(), issue);
     const threadRef = existing
       ? scopeThreadRef(existing.environmentId, existing.threadId)
-      : await startFix(project, issue);
+      : elsewhere
+        ? scopeThreadRef(elsewhere.environmentId, elsewhere.id)
+        : await startFix(project, issue);
     await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(threadRef) });
   };
 

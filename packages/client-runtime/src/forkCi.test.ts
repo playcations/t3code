@@ -2,7 +2,7 @@ import type { RepositoryIdentity, SourceControlDiscoveryResult } from "@t3tools/
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
-import { findForkProject, isForkOwner } from "./logic";
+import { findForkProject, findFixThread, isForkOwner } from "./forkCi.ts";
 
 function discovery(kind: "github" | "gitlab", account: string | null) {
   return {
@@ -40,5 +40,16 @@ describe("fork CI fix button", () => {
     ];
     expect(findForkProject(projects)?.id).toBe("fork");
     expect(findForkProject(projects.slice(0, 1))).toBeNull();
+  });
+
+  it("finds a fix thread another device started, but not one for an older issue", () => {
+    const threads = [
+      { title: "Fix fork nightly CI (#11)", archivedAt: null },
+      { title: "Fix fork nightly CI (#12)", archivedAt: "2026-12-23T01:00:00.000Z" },
+      { title: "Fix fork nightly CI (#12)", archivedAt: null },
+    ];
+    const issue = { number: 12, html_url: "https://github.com/playcations/t3code/issues/12" };
+    expect(findFixThread(threads, issue)).toBe(threads[2]);
+    expect(findFixThread(threads.slice(0, 2), issue)).toBeUndefined();
   });
 });

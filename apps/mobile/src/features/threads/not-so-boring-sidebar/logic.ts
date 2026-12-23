@@ -297,9 +297,15 @@ export function partitionNotSoBoringThreads(input: {
   }
 
   return {
-    remainingThreads: input.threads.filter(
-      (thread) => !claimedKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
-    ),
+    remainingThreads: input.threads.filter((thread) => {
+      if (claimedKeys.has(scopedThreadKey(thread.environmentId, thread.id))) return false;
+      // Upstream hides a moved thread's old copy only while its list holds the new one.
+      const { handoff } = thread;
+      return !(
+        handoff?.state === "departed" &&
+        claimedKeys.has(scopedThreadKey(handoff.environmentId, handoff.threadId))
+      );
+    }),
     folderActiveThreads,
     sections,
   };

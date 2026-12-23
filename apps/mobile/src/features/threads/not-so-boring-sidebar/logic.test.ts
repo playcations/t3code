@@ -27,6 +27,28 @@ const NOW = "2026-12-06T12:00:00.000Z";
 const EMPTY_ENVS: ReadonlySet<EnvironmentId> = new Set();
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
 
+/** Stopped on its model's usage limit, and not opened since. */
+const USAGE_LIMITED: Partial<EnvironmentThreadShell> = {
+  runtime: {
+    status: "failed",
+    activeRunId: null,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerName: "Codex",
+    lastError: "Usage limit reached",
+    lastErrorClass: "usage_limit",
+    updatedAt: NOW,
+  },
+  latestRun: {
+    runId: RunId.make("run-limited"),
+    status: "failed",
+    requestedAt: "2026-12-06T10:00:00.000Z",
+    startedAt: "2026-12-06T10:00:00.000Z",
+    completedAt: "2026-12-06T10:05:00.000Z",
+    assistantMessageId: null,
+  },
+  lastVisitedAt: "2026-12-06T09:00:00.000Z",
+};
+
 function makeThread(
   input: Partial<EnvironmentThreadShell> & Pick<EnvironmentThreadShell, "id" | "title">,
 ): EnvironmentThreadShell {
@@ -365,27 +387,16 @@ describe("not-so-boring-sidebar overlay", () => {
   it("keeps a failed or rate-limited thread in its group instead of moving it to Failed", () => {
     const group = { id: "g1", name: "Release" };
     const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt" };
-    const failed = {
-      latestRun: {
-        runId: RunId.make("run-failed"),
-        status: "failed" as const,
-        requestedAt: "2026-12-06T10:00:00.000Z",
-        startedAt: "2026-12-06T10:00:00.000Z",
-        completedAt: "2026-12-06T10:05:00.000Z",
-        assistantMessageId: null,
-      },
-      lastVisitedAt: "2026-12-06T09:00:00.000Z",
-    };
     const threads = [
       makeThread({
         id: ThreadId.make("grouped-failed"),
         title: "Failed",
         modelSelection,
         group,
-        ...failed,
+        ...USAGE_LIMITED,
       }),
       makeThread({ id: ThreadId.make("grouped-idle"), title: "Idle", modelSelection, group }),
-      makeThread({ id: ThreadId.make("alone-failed"), title: "Alone", ...failed }),
+      makeThread({ id: ThreadId.make("alone-failed"), title: "Alone", ...USAGE_LIMITED }),
     ];
     const { items } = runPipeline({
       threads,
@@ -393,14 +404,37 @@ describe("not-so-boring-sidebar overlay", () => {
       boringSidebarEnabled: false,
     });
     expect(
-      items.map((item) => (item.type === "list-thread" ? item.item.thread.id : item.type)),
+      items.map((item) => (item.type === "list-thread" ? item.item.thread.id : item.key)),
     ).toEqual([
-      "fork-nsb-shelf",
+      "fork-nsb-shelf:failed",
       "alone-failed",
       "fork-nsb-active-divider",
-      "list-group",
+      "list-group:active:g1",
       "grouped-failed",
       "grouped-idle",
+    ]);
+  });
+
+  it("keeps a moved thread's old copy hidden while a section lists the new one", () => {
+    const otherMachine = EnvironmentId.make("environment-2");
+    const moved = makeThread({
+      id: ThreadId.make("moved"),
+      title: "Moved",
+      environmentId: otherMachine,
+      ...USAGE_LIMITED,
+    });
+    const oldCopy = {
+      ...makeThread({ id: ThreadId.make("old-copy"), title: "Moved" }),
+      handoff: { state: "departed", environmentId: otherMachine, threadId: moved.id },
+    } as EnvironmentThreadShell;
+    const { items } = runPipeline({
+      threads: [oldCopy, moved],
+      preferences: { enabled: true },
+      boringSidebarEnabled: false,
+    });
+    expect(items.map((item) => item.key)).toEqual([
+      "fork-nsb-shelf:failed",
+      `list-thread:${otherMachine}:moved`,
     ]);
   });
 

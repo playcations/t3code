@@ -5991,6 +5991,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "de ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "Nenhum modelo está disponível nesta máquina.",
+  "3287de62fc109760": "Não foi possível iniciar a thread de correção",
+  "05dd287315e400b9": "A CI do fork está falhando. Abrir a thread de correção",
   "da26d922c7e1895b": ["Forçar parada de ", ["name"]],
   "c4664e872a13bbbb": "Filtrar threads por ambiente",
   "52df2c66071357de": "Filtrar threads por projeto",

@@ -5,13 +5,15 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { WorkspaceBrandTitle } from "../layout/workspace/WorkspaceBrandTitle";
+import { ForkCiFixButton } from "./ForkCiFixButton.android";
 import { installForkUpdate, readForkUpdate, subscribeForkUpdate } from "./store";
 
-/** The Chats title with the fork's update button at its end, next to search. */
+/** The Chats title with the fork's CI and update buttons at its end, next to search. */
 export function ForkBrandTitle(props: ComponentProps<typeof WorkspaceBrandTitle>) {
   return (
     <View className="flex-1 flex-row items-center">
       <WorkspaceBrandTitle {...props} />
+      <ForkCiFixButton />
       <ForkUpdateButton />
     </View>
   );

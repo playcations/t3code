@@ -6055,6 +6055,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "sur ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "Aucun modèle n'est disponible sur cette machine.",
+  "3287de62fc109760": "Impossible de démarrer le fil de correction",
+  "05dd287315e400b9": "La CI du fork échoue. Ouvrir le fil de correction",
   "da26d922c7e1895b": ["Forcer l’arrêt de ", ["name"]],
   "c4664e872a13bbbb": "Filtrer les fils par environnement",
   "52df2c66071357de": "Filtrer les fils par projet",

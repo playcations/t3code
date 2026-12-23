@@ -5545,6 +5545,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "of ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "No model is available on this machine.",
+  "3287de62fc109760": "Could not start the fix thread",
+  "05dd287315e400b9": "Fork CI is failing. Open the fix thread",
   "da26d922c7e1895b": ["Force stop ", ["name"]],
   "c4664e872a13bbbb": "Filter threads by environment",
   "52df2c66071357de": "Filter threads by project",

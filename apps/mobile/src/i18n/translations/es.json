@@ -6027,6 +6027,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "de ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "No hay ningún modelo disponible en esta máquina.",
+  "3287de62fc109760": "No se pudo iniciar el hilo de corrección",
+  "05dd287315e400b9": "La CI del fork está fallando. Abrir el hilo de corrección",
   "da26d922c7e1895b": ["Forzar detención de ", ["name"]],
   "c4664e872a13bbbb": "Filtrar hilos por entorno",
   "52df2c66071357de": "Filtrar hilos por proyecto",

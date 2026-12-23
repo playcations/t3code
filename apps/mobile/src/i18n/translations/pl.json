@@ -6467,6 +6467,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "z ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "Na tej maszynie nie ma dostępnego modelu.",
+  "3287de62fc109760": "Nie udało się rozpocząć wątku naprawy",
+  "05dd287315e400b9": "CI forka nie przechodzi. Otwórz wątek naprawy",
   "da26d922c7e1895b": ["Wymuś zatrzymanie ", ["name"]],
   "c4664e872a13bbbb": "Filtruj wątki według środowiska",
   "52df2c66071357de": "Filtruj wątki według projektu",

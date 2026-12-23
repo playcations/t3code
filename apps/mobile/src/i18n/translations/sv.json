@@ -5797,6 +5797,9 @@
     { "i": 1, "v": "v" },
     { "t": "Text", "i": 2, "c": [" ", "av ", { "i": 3, "v": "v" }] }
   ],
+  "c179aea432feccf4": "Ingen modell är tillgänglig på den här datorn.",
+  "3287de62fc109760": "Kunde inte starta rättningstråden",
+  "05dd287315e400b9": "Forkens CI misslyckas. Öppna rättningstråden",
   "da26d922c7e1895b": ["Tvångsstoppa ", ["name"]],
   "c4664e872a13bbbb": "Filtrera trådar efter miljö",
   "52df2c66071357de": "Filtrera trådar efter projekt",
