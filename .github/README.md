@@ -25,7 +25,7 @@ The **Not-so-boring sidebar** is off by default. Turn it on in **Settings → La
 
 ### Android
 
-- **Update button**: when this fork has a newer build, a download icon appears left of search in Chats. Tap it to download the APK, then confirm Android's install prompt. The first time, Android also asks you to allow installs from T3 Code Preview.
+- **Update button**: when this fork has a newer build, the desktop app's update icon appears left of search in Chats. Tap it to download the APK, then confirm Android's install prompt. The first time, Android also asks you to allow installs from T3 Code Preview.
 - **Mark unread** is in a thread's menu.
 - Reopening the app on a thread doesn't mark a run that finished while you were away as read straight away. The thread has to stay on screen for two seconds first.
 - Notifications come from this fork's own Firebase project, because upstream's push service can't reach this app. They need the push sender running on an always-on machine: see [Notifications](FORK_ANDROID.md#notifications).
@@ -44,5 +44,6 @@ Upstream changes arrive with every nightly, so the fork keeps its edits to upstr
 - Build each feature on its own branch and merge it into `main`.
 - Put fork code in new files and touch upstream files only to hook it in.
 - Only add to upstream's sidebar. A fork section must not split a thread group, bring back a thread upstream hides, or drop anything a row shows. On mobile, the sections wrap upstream's list in `not-so-boring-sidebar/useThreadList.ts`, so its new list features carry over.
+- Reuse upstream's look. When web, desktop or mobile already shows something, use the same icon, states and colours on the other clients. Don't design new ones unless asked.
 - Leave every `package.json` as upstream has it. A changed one makes each build resolve all dependencies afresh, so an unrelated package release could fail it.
 - `.github` belongs to the fork, so upstream never conflicts with it. That's why this page is here instead of the root `README.md`. GitHub shows it on the repository's front page.
