@@ -18,9 +18,11 @@ export interface ForkUpdateState {
   readonly update: ForkUpdate | null;
   /** 0-100 while downloading, otherwise null. */
   readonly percent: number | null;
+  /** The update's APK is on the phone, waiting to be installed. */
+  readonly downloaded: boolean;
 }
 
-let state: ForkUpdateState = { update: null, percent: null };
+let state: ForkUpdateState = { update: null, percent: null, downloaded: false };
 let lastCheckedAt = 0;
 let installing = false;
 const listeners = new Set<() => void>();
@@ -31,6 +33,7 @@ function setState(next: Partial<ForkUpdateState>) {
 }
 
 const downloads = () => new Directory(Paths.cache, "fork-update");
+const finishedDownload = (update: ForkUpdate) => new File(downloads(), `${update.versionCode}.apk`);
 
 function deleteDownloads() {
   const directory = downloads();
@@ -44,7 +47,10 @@ async function check(): Promise<void> {
     if (!response.ok) throw new Error(`Update feed returned ${response.status}`);
     const update = resolveForkUpdate(await response.json(), Application.nativeBuildVersion);
     if (update === null) deleteDownloads();
-    if (update?.versionCode !== state.update?.versionCode) setState({ update });
+    const downloaded = update !== null && finishedDownload(update).exists;
+    if (update?.versionCode !== state.update?.versionCode || downloaded !== state.downloaded) {
+      setState({ update, downloaded });
+    }
   } catch (error) {
     lastCheckedAt = 0;
     console.warn("[fork-update] could not check for an update", error);
@@ -70,14 +76,13 @@ export const readForkUpdate = () => state;
 
 async function download(update: ForkUpdate): Promise<File> {
   const directory = downloads();
-  const name = `${update.versionCode}.apk`;
-  const finished = new File(directory, name);
+  const finished = finishedDownload(update);
   if (finished.exists) return finished;
   deleteDownloads();
   directory.create({ intermediates: true, idempotent: true });
   setState({ percent: 0 });
   // Renamed only once complete, so an interrupted download is never offered to the installer.
-  const partial = new File(directory, `${name}.part`);
+  const partial = new File(directory, `${finished.name}.part`);
   await File.downloadFileAsync(update.apkUrl, partial, {
     idempotent: true,
     onProgress: ({ bytesWritten, totalBytes }) => {
@@ -86,7 +91,7 @@ async function download(update: ForkUpdate): Promise<File> {
     },
   });
   await partial.move(finished);
-  return new File(directory, name);
+  return finishedDownload(update);
 }
 
 /** Downloads the newest APK, or reuses the finished download, and opens Android's installer. */
@@ -98,7 +103,7 @@ export async function installForkUpdate(): Promise<void> {
     await check();
     if (state.update === null) return;
     const apk = await download(state.update);
-    setState({ percent: null });
+    setState({ percent: null, downloaded: true });
     // Android blocks opening the installer from the background; the next tap reuses the download.
     if (!isAppActive()) return;
     // Installing, or allowing installs from this app the first time, can end the process.
