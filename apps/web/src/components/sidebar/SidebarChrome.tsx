@@ -335,8 +335,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </>
       )}
       <SidebarThreadUndoNotice />
-      <ForkCiFixButton fallback={<SidebarUpdatePill />} />
       <SidebarHostPressureWarning />
+      <ForkCiFixButton fallback={<SidebarUpdatePill />} />
     </SidebarMenu>
   );
 });
