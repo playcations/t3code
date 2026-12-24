@@ -1,4 +1,5 @@
-import type { RepositoryIdentity, SourceControlDiscoveryResult } from "@t3tools/contracts";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import type { SourceControlDiscoveryResult } from "@t3tools/contracts/sourceControl";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 

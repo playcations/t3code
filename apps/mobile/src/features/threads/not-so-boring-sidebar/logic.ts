@@ -15,7 +15,7 @@ import {
   resolveThreadListStatus,
   resolveThreadRequest,
 } from "@t3tools/client-runtime/state/thread-status";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 import { scopedProjectKey, scopedThreadKey } from "../../../lib/scopedEntities";

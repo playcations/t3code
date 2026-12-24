@@ -1,19 +1,17 @@
+import { EnvironmentId, MessageId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type RepositoryIdentity, repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
-  EnvironmentId,
-  MessageId,
-  type ModelSelection,
-  type ProjectId,
-  type RepositoryIdentity,
   type RuntimeMode,
-  repositoryGroupingKeyOf,
-  type SourceControlDiscoveryResult,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import type { SourceControlDiscoveryResult } from "@t3tools/contracts/sourceControl";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 
 /** The fork whose nightly CI this tracks; only a server signed in to GitHub as its owner sees it. */

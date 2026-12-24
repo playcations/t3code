@@ -8,7 +8,7 @@ import {
   type ThreadListRowItem,
   type ThreadListThreadRow,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
