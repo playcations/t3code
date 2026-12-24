@@ -93,13 +93,15 @@ function forkCiFixPrompt(issue: ForkCiIssue): string {
   return [
     `The fork's nightly CI is failing. Tracking issue: ${issue.html_url}`,
     "",
-    "Fix it so the next Fork Android Preview run on the fork's main passes:",
+    "You are done when a Fork Android Preview run on the fork's main passes with your fix, not when you have pushed one.",
+    "",
     `1. This worktree is a fresh branch for this fix. Run \`git fetch ${FORK_OWNER}\` and \`git reset --hard ${FORK_BASE_REF}\` first, so you start from the fork's current main.`,
-    `2. Read the issue (\`gh issue view ${issue.number} -R ${FORK_REPOSITORY}\`) and the failed run it links (\`gh run view <run id> -R ${FORK_REPOSITORY} --log-failed\`). Read .github/FORK_ANDROID.md before changing anything: it explains how the fork follows published upstream nightlies and how to resolve a sync conflict.`,
-    "3. Make the smallest fix that keeps every fork feature working. Never drop a fork feature to get past a conflict.",
-    "4. Verify the way CI does: `vp run check:changed <nightly commit from .github/fork-nightly.json>`, plus the narrower test for what failed.",
-    '5. Commit the fix with a conventional message, then follow "After fixing a failed sync" in .github/FORK_ANDROID.md before pushing.',
-    `6. Push everything at once with \`git push ${FORK_OWNER} HEAD:main\` (fetch and rebase first if main moved). Reply with the new workflow run link. The issue closes itself when a run passes.`,
+    `2. Read "Fixing a failed sync" in .github/FORK_ANDROID.md and follow it: it covers reproducing, fixing, checking, committing and recording. Then read the issue (\`gh issue view ${issue.number} -R ${FORK_REPOSITORY}\`) and the failed run it links (\`gh run view <run id> -R ${FORK_REPOSITORY} --log-failed\`).`,
+    "3. Make the smallest fix that keeps every fork feature working. Never drop a fork feature or loosen a check to get past a failure.",
+    "4. Check it with `node .github/scripts/fork-verify.cjs`. It runs CI's checks on the nightly CI will build, which is newer than the one in .github/fork-nightly.json. Push only after it passes.",
+    `5. Push everything at once with \`git push ${FORK_OWNER} HEAD:main\`. If main moved, fetch, rebase and check again first.`,
+    "6. Wait for the run your push started, in the background and without polling in chat. If it fails, fix that too: a failed nightly is not retried on its own. The issue closes itself when a run passes.",
+    "7. Reply with the cause, the fix, the passing run's link, and anything the owner still has to do or decide.",
   ].join("\n");
 }
 

@@ -141,6 +141,47 @@ function settleConflictedFiles(cwd) {
   });
 }
 
+/** Commits the index as the fork on `nightly`, with the fork's own .github and the new pin. */
+function commitCandidate({ cwd, base, nightly, settled = [] }) {
+  // Workflow files require a broader token to rewrite; this fork owns its CI configuration.
+  git(cwd, ["restore", `--source=${base}`, "--staged", "--worktree", "--", ".github"]);
+  writeFileSync(
+    path.join(cwd, STATE_PATH),
+    JSON.stringify({ schemaVersion: 1, nightly, pendingValidation: false }, null, 2) + "\n",
+  );
+  git(cwd, ["add", STATE_PATH]);
+  const tree = git(cwd, ["write-tree"]).trim();
+  const sha = git(
+    cwd,
+    [
+      "commit-tree",
+      tree,
+      "-p",
+      base,
+      "-p",
+      nightly.commit,
+      "-m",
+      `chore: sync upstream nightly ${nightly.tag}`,
+      ...(settled.length > 0
+        ? [
+            "-m",
+            `Kept the fork's added lines next to upstream's changes in:\n${settled.map((file) => `- ${file}`).join("\n")}`,
+          ]
+        : []),
+    ],
+    {
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "github-actions[bot]",
+        GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
+        GIT_COMMITTER_NAME: "github-actions[bot]",
+        GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
+      },
+    },
+  ).trim();
+  return assertSha(sha);
+}
+
 function createNightlyCandidate({ cwd, base, nightly }) {
   assertSha(base);
   assertSha(nightly.commit);
@@ -192,7 +233,7 @@ function createNightlyCandidate({ cwd, base, nightly }) {
       ),
     };
   });
-  git(cwd, ["checkout", "--detach", nightly.commit]);
+  git(cwd, ["checkout", "--quiet", "--detach", nightly.commit]);
   const applied =
     patch.length === 0
       ? { status: 0 }
@@ -217,6 +258,11 @@ function createNightlyCandidate({ cwd, base, nightly }) {
   const catalogConflicts = catalogs
     .filter((entry) => entry.conflicts.length > 0)
     .map((entry) => entry.file);
+  for (const { file, catalog, fork, upstream } of catalogs) {
+    if (catalogConflicts.includes(file)) continue;
+    writeFileSync(path.join(cwd, file), formatMergedCatalog(catalog, fork, upstream));
+    git(cwd, ["add", "--", file]);
+  }
   // A failed apply that left no conflicted files is an error, not a conflict to settle.
   const conflicted = applied.status !== 0 && unmergedFiles(cwd).length > 0;
   const settled = conflicted ? settleConflictedFiles(cwd) : [];
@@ -234,47 +280,25 @@ function createNightlyCandidate({ cwd, base, nightly }) {
       nightly,
     };
   }
-  for (const { file, catalog, fork, upstream } of catalogs) {
-    writeFileSync(path.join(cwd, file), formatMergedCatalog(catalog, fork, upstream));
-    git(cwd, ["add", "--", file]);
-  }
-  // Workflow files require a broader token to rewrite; this fork owns its CI configuration.
-  git(cwd, ["restore", `--source=${base}`, "--staged", "--worktree", "--", ".github"]);
-  writeFileSync(
-    path.join(cwd, STATE_PATH),
-    JSON.stringify({ schemaVersion: 1, nightly, pendingValidation: false }, null, 2) + "\n",
-  );
-  git(cwd, ["add", STATE_PATH]);
-  const tree = git(cwd, ["write-tree"]).trim();
-  const sha = git(
-    cwd,
-    [
-      "commit-tree",
-      tree,
-      "-p",
-      base,
-      "-p",
-      nightly.commit,
-      "-m",
-      `chore: sync upstream nightly ${nightly.tag}`,
-      ...(settled.length > 0
-        ? [
-            "-m",
-            `Kept the fork's added lines next to upstream's changes in:\n${settled.map((file) => `- ${file}`).join("\n")}`,
-          ]
-        : []),
-    ],
-    {
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "github-actions[bot]",
-        GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
-        GIT_COMMITTER_NAME: "github-actions[bot]",
-        GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
-      },
-    },
-  ).trim();
-  return { status: "candidate", sha: assertSha(sha), conflicts: [], settled, base, nightly };
+  return {
+    status: "candidate",
+    sha: commitCandidate({ cwd, base, nightly, settled }),
+    conflicts: [],
+    settled,
+    base,
+    nightly,
+  };
+}
+
+/** The nightly a run builds on: the newest one upstream has published. */
+async function selectNightly({ github, core }) {
+  const selected = await resolveLatestNightlyCommit({ github, context: { repo: UPSTREAM }, core });
+  return {
+    repository: "pingdotgg/t3code",
+    tag: selected.tag,
+    commit: assertSha(selected.sha),
+    url: `https://github.com/pingdotgg/t3code/releases/tag/${selected.tag}`,
+  };
 }
 
 async function prepareNightly({ github, context, core, cwd = process.cwd() }) {
@@ -303,13 +327,7 @@ async function prepareNightly({ github, context, core, cwd = process.cwd() }) {
   core.setOutput("base", base);
   core.setOutput("is_sync", "true");
   if (context.eventName === "push" && context.sha !== base) return output({ status: "superseded" });
-  const selected = await resolveLatestNightlyCommit({ github, context: { repo: UPSTREAM }, core });
-  const nightly = {
-    repository: "pingdotgg/t3code",
-    tag: selected.tag,
-    commit: assertSha(selected.sha),
-    url: `https://github.com/pingdotgg/t3code/releases/tag/${selected.tag}`,
-  };
+  const nightly = await selectNightly({ github, core });
   core.setOutput("nightly_tag", nightly.tag);
   core.setOutput("nightly_sha", nightly.commit);
   if (sameNightly(state.nightly, nightly) && !state.pendingValidation)
@@ -342,4 +360,14 @@ async function prepareNightly({ github, context, core, cwd = process.cwd() }) {
   return output({ ...result, branch });
 }
 
-module.exports = { createNightlyCandidate, prepareNightly, sameNightly, settleForkInsertions };
+module.exports = {
+  assertSha,
+  commitCandidate,
+  createNightlyCandidate,
+  git,
+  prepareNightly,
+  readState,
+  sameNightly,
+  selectNightly,
+  settleForkInsertions,
+};

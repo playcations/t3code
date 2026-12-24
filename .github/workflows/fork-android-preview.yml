@@ -527,7 +527,7 @@ jobs:
               `[Workflow run](${run})`,
               env.SYNC_BRANCH ? `[Candidate branch](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/tree/${env.SYNC_BRANCH})` : '',
               '',
-              'Resolve the fork patch against the published nightly using .github/fork-nightly.json as the patch base. Do not merge unreleased upstream main commits. The current working branch and release are kept when preparation or validation fails.',
+              'To fix it, follow "Fixing a failed sync" in .github/FORK_ANDROID.md. Do not merge unreleased upstream main commits. The current working branch and release are kept when preparation or validation fails.',
             ].filter(Boolean).join('\n');
             if (issue) {
               if (issue.body !== body) await github.rest.issues.update({ ...context.repo, issue_number: issue.number, body });
