@@ -20,7 +20,8 @@ git fetch -q --depth 1 "$fork" "$latest"
 git checkout -q -f --detach "$latest"
 # Only what the sender, its bundler and its type check need.
 vp i --frozen-lockfile --ignore-scripts --filter . \
-  --filter '{./infra/relay}...' --filter '{./scripts}...' --filter '{./oxlint-plugin-t3code}...'
+  --filter '{./infra/relay}...' \
+  --filter '{./packages/client-runtime}...' --filter '{./scripts}...' --filter '{./oxlint-plugin-t3code}...'
 .github/fork-push-sender/install.sh
 printf '%s\n' "$latest" >"$home/built-commit"
 echo "Push sender is up to date with $latest."

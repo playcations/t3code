@@ -4,23 +4,17 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
+import { AuthAccessTokenType } from "@t3tools/contracts/auth";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
-  exchangeRemoteDpopAccessToken,
-  resolveRemoteDpopWebSocketConnectionUrl,
-} from "@t3tools/client-runtime/authorization";
-import { DpopProof } from "@t3tools/client-runtime/relay";
-import {
-  AuthAccessTokenType,
   ORCHESTRATION_V2_WS_METHODS,
-  WS_METHODS,
-  WsRpcGroup,
-  type OrchestrationProjectShell,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import type {
   RelayAgentActivityState,
   RelayAgentAwarenessPreferences,
 } from "@t3tools/contracts/relay";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Digest from "effect/crypto/Digest";
@@ -39,7 +33,13 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
+// By path: this folder borrows the relay's node_modules, and the relay doesn't depend on client-runtime.
+import {
+  exchangeRemoteDpopAccessToken,
+  resolveRemoteDpopWebSocketConnectionUrl,
+} from "../../packages/client-runtime/src/authorization/index.ts";
 import { appendOrchestrationProtocol } from "../../packages/client-runtime/src/connection/compatibility.ts";
+import { DpopProof } from "../../packages/client-runtime/src/relay/index.ts";
 import * as RelayConfiguration from "../../infra/relay/src/Config.ts";
 import {
   androidActivityData,
