@@ -163,5 +163,5 @@ export function editedThreadGroup(draft: Draft): ThreadGroup | null {
     : null;
 }
 
-/** Fork: the icons web draws for updates and the CI fix button, so mobile draws the same ones. */
-export { Check, CircleX, Download, RotateCw } from "lucide";
+/** Fork: the icons web draws for updates, the CI fix button and unsent drafts, for mobile to draw. */
+export { Check, CircleX, Download, RotateCw, SquarePen } from "lucide";

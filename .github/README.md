@@ -26,6 +26,7 @@ The **Not-so-boring sidebar** is off by default. Turn it on in **Settings → La
 ### Android
 
 - **Update button**: when this fork has a newer build, the desktop app's update icon appears left of search in Chats. Tap it to download the APK, then confirm Android's install prompt. The first time, Android also asks you to allow installs from T3 Code Preview.
+- **Unsent drafts**: a thread with text you haven't sent has desktop's pen before its title and a faint amber tint. Drafts stay on the device you typed them on.
 - **Mark unread** is in a thread's menu.
 - Reopening the app on a thread doesn't mark a run that finished while you were away as read straight away. The thread has to stay on screen for two seconds first.
 - Notifications come from this fork's own Firebase project, because upstream's push service can't reach this app. They need the push sender running on an always-on machine: see [Notifications](FORK_ANDROID.md#notifications).
