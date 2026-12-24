@@ -2,7 +2,7 @@ import { Check, Download, RotateCw } from "@t3tools/client-runtime/thread-group-
 import { View } from "react-native";
 import { Circle } from "react-native-svg";
 
-import { LucideIcon, ThemedSvg } from "./LucideIcon.android";
+import { LucideIcon, ThemedSvg } from "./LucideIcon";
 
 const ICON_COLOR = "accent-header-foreground";
 const RING_RADIUS = 14;

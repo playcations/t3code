@@ -117,6 +117,7 @@ import {
 } from "../../state/pending-new-tasks-model";
 import { useBranches } from "../../state/queries";
 import { useNewTaskProjectDefaults } from "./use-new-task-project-defaults";
+import { useUnsentDraftMark } from "./not-so-boring-sidebar/useUnsentDraftMark";
 import {
   presentThreadLinkedPullRequests,
   resolveThreadPrBadgeAction,
@@ -2334,8 +2335,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     : muteTitle
       ? rowAppearance.mutedForegroundClassName
       : rowAppearance.foregroundClassName;
+  const draftMark = useUnsentDraftMark(props, metrics.titleLineHeight);
   const rowItemContent: ThreadRowItemContent = {
     environmentId: thread.environmentId,
+    draftPen: draftMark?.pen,
     title: thread.title,
     titleClassName: cn(
       "text-base",
@@ -2633,6 +2636,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         {...rowPress(close)}
         style={cardStyle}
       >
+        {draftMark?.tint}
         {props.outline?.color ? (
           <ThreadGroupTint color={props.outline.color} end={props.groupEnd === true} />
         ) : null}
@@ -2683,6 +2687,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         {...rowPress(close)}
         style={slimStyle}
       >
+        {draftMark?.tint}
         <View
           style={syncDimmed ? SYNC_DIMMED_STYLE : undefined}
           className={cn(
@@ -2719,6 +2724,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               ) : null}
             </>
           )}
+          {draftMark?.pen}
           <View className="min-w-0 flex-1">
             <Text
               className={cn(
@@ -2909,6 +2915,7 @@ export function useThreadRowMetrics() {
 /** What a thread row shows for each layout item, so the list and the settings preview match. */
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
+  readonly draftPen?: ReactNode;
   readonly title: string;
   readonly titleClassName: string;
   readonly project:
@@ -3299,6 +3306,7 @@ export function ThreadRowLines(props: {
                 paddingLeft: lineIndex > titleLineIndex ? titleTextInset : 0,
               }}
             >
+              {line === "top" ? content.draftPen : null}
               {line === errorLine && props.error ? (
                 <>
                   <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>

@@ -37,7 +37,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useStickyComposerModelSelection } from "../../state/use-composer-drafts";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { waitForThreadShell } from "../threads/threadForkNavigation";
-import { LucideIcon } from "./LucideIcon.android";
+import { LucideIcon } from "./LucideIcon";
 
 const ISSUE_REFRESH_MS = 10 * 60_000;
 
