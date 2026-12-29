@@ -388,6 +388,7 @@ jobs:
           gh release upload update-feed nightly.json --clobber
           echo "### [$title](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
           echo 'published=true' >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "release_url=https://github.com/$GH_REPO/releases/tag/$tag" >> "$GITHUB_OUTPUT"
 
       - name: Promote validated nightly
@@ -417,6 +418,51 @@ jobs:
             if (SYNC_BRANCH === owned) {
               try { await github.rest.git.deleteRef({ ...context.repo, ref: `heads/${owned}` }); }
               catch (error) { if (error.status !== 404) core.warning('Main is current; the temporary branch could not be removed.'); }
+            }
+
+      - name: Prune old nightly releases
+        if: steps.release.outputs.published == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          PUBLISHED_TAG: ${{ steps.release.outputs.tag }}
+        with:
+          retries: 3
+          script: |
+            const KEEP = 2;
+            const NIGHTLY_TAG_RE = /^v\d+\.\d+\.\d+-nightly\.[0-9A-Za-z.-]+$/;
+            const currentTag = process.env.PUBLISHED_TAG;
+            const releases = [];
+            for (let page = 1; ; page++) {
+              const { data } = await github.rest.repos.listReleases({ ...context.repo, per_page: 100, page });
+              releases.push(...data);
+              if (data.length < 100) break;
+            }
+            const nightlies = releases
+              .filter(r => !r.draft && r.prerelease && NIGHTLY_TAG_RE.test(r.tag_name))
+              .sort((a, b) =>
+                Number(b.tag_name === currentTag) - Number(a.tag_name === currentTag) ||
+                (Date.parse(b.published_at || b.created_at || '') || 0) - (Date.parse(a.published_at || a.created_at || '') || 0) ||
+                b.id - a.id
+              );
+            if (!nightlies.some(r => r.tag_name === currentTag)) {
+              core.warning(`Skipping release prune: newly published tag ${currentTag} was not found.`);
+              return;
+            }
+            for (const stale of nightlies.slice(KEEP)) {
+              try {
+                await github.rest.repos.deleteRelease({ ...context.repo, release_id: stale.id });
+              } catch (error) {
+                if (error.status !== 404) {
+                  core.warning(`Could not delete release ${stale.tag_name} (${stale.id}): ${error.message}`);
+                  continue;
+                }
+              }
+              try {
+                await github.rest.git.deleteRef({ ...context.repo, ref: `tags/${stale.tag_name}` });
+              } catch (error) {
+                if (error.status !== 404 && error.status !== 422)
+                  core.warning(`Could not delete tag ${stale.tag_name}: ${error.message}`);
+              }
             }
 
       - name: Clean up intermediate artifact and stale caches
