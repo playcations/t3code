@@ -17,7 +17,7 @@ There is no fork build for iOS, macOS or Linux.
 
 ### Sidebar (web, desktop and Android)
 
-The **Not-so-boring sidebar** is off by default. Turn it on in **Settings → Labs**. It adds Needs you, Failed, Completed and Working sections above the project folders and makes Pinned collapsible. A finished thread stays in Failed or Completed until you open it. Each part can be turned off on its own, along with these options:
+The **Not-so-boring sidebar** is off by default. Turn it on in **Settings → General**, under **Boring sidebar (group by project)**; on web and desktop it shows once Boring sidebar is on. It adds Needs you, Failed, Completed and Working sections above the project folders and makes Pinned collapsible. A finished thread stays in Failed or Completed until you open it. Each part can be turned off on its own, along with these options:
 
 - **Sort folders by latest completed**: the project with the most recently finished thread comes first.
 - **Keep Working shelf with folders**: running threads wait in Working instead of their project folder.
