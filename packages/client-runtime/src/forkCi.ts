@@ -153,7 +153,8 @@ export function forkCiFixTurn(input: {
         baseBranch: FORK_BASE_REF,
         requireWorktree: true,
       },
-      runSetupScript: true,
+      // Fix threads immediately reset to playcations/main and run fork-verify's own install.
+      runSetupScript: false,
     },
     createdAt: input.createdAt,
   };

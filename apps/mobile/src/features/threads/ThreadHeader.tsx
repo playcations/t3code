@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
@@ -42,6 +41,10 @@ import {
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
 import { useThreadServersMenu } from "./useThreadServersMenu";
+import {
+  appendMarkUnreadThreadAction,
+  type MarkUnreadThreadActions,
+} from "./not-so-boring-sidebar/markUnreadAction";
 
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
@@ -52,10 +55,7 @@ export function ThreadHeader(props: {
   readonly activityMenu?: AppBarMenu | null;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
-  readonly threadActions?: {
-    readonly markUnreadDisabled: boolean;
-    readonly onMarkUnread: () => void;
-  };
+  readonly threadActions?: MarkUnreadThreadActions;
   readonly hasThreadCwd: boolean;
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
@@ -189,33 +189,12 @@ export function ThreadHeader(props: {
       ? { ...terminalMenu, items: [...terminalMenu.items, serversMenu] }
       : terminalMenu,
   ].filter((menu): menu is AppBarMenu => menu != null);
-  if (props.threadActions) {
-    const { markUnreadDisabled, onMarkUnread } = props.threadActions;
-    if (Platform.OS === "android") {
-      actions.push({
-        accessibilityLabel: gt`Mark unread`,
-        icon: "circle.fill",
-        disabled: markUnreadDisabled,
-        onPress: onMarkUnread,
-        overflowOnly: true,
-      });
-    } else {
-      menus.push({
-        title: gt`Thread actions`,
-        icon: "ellipsis.circle",
-        separateBackground: false,
-        items: [
-          {
-            id: "mark-unread",
-            title: gt`Mark unread`,
-            icon: "circle.fill",
-            disabled: markUnreadDisabled,
-            onPress: onMarkUnread,
-          },
-        ],
-      });
-    }
-  }
+  appendMarkUnreadThreadAction({
+    actions,
+    menus,
+    threadActions: props.threadActions,
+    labels: { markUnread: gt`Mark unread`, threadActions: gt`Thread actions` },
+  });
 
   const bar = (
     <AppBar
