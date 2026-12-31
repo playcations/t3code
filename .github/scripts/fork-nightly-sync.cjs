@@ -263,10 +263,18 @@ function createNightlyCandidate({ cwd, base, nightly }) {
     writeFileSync(path.join(cwd, file), formatMergedCatalog(catalog, fork, upstream));
     git(cwd, ["add", "--", file]);
   }
-  // A failed apply that left no conflicted files is an error, not a conflict to settle.
+  // A failed apply that left no conflicted files is an error (e.g. modify/delete), not a conflict to settle.
   const conflicted = applied.status !== 0 && unmergedFiles(cwd).length > 0;
   const settled = conflicted ? settleConflictedFiles(cwd) : [];
   const conflicts = unmergedFiles(cwd);
+  const applyErrors =
+    applied.status !== 0 && !conflicted
+      ? [
+          ...(applied.stderr || "").matchAll(
+            /^error: (.+?): (?:does not exist in index|already exists in working directory)/gm,
+          ),
+        ].map((match) => match[1])
+      : [];
   if (
     (applied.status !== 0 && !conflicted) ||
     conflicts.length > 0 ||
@@ -274,7 +282,7 @@ function createNightlyCandidate({ cwd, base, nightly }) {
   ) {
     return {
       status: "conflict",
-      conflicts: [...conflicts, ...catalogConflicts],
+      conflicts: [...new Set([...conflicts, ...applyErrors, ...catalogConflicts])],
       detail: applied.stderr,
       base,
       nightly,

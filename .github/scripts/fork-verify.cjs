@@ -120,7 +120,10 @@ const resolutionFile = () =>
 
 function finish(nightly) {
   const passed = verify(nightly);
-  if (passed) git(root, ["worktree", "remove", "--force", worktree]);
+  if (passed) {
+    git(root, ["worktree", "remove", "--force", worktree]);
+    rmSync(logs, { recursive: true, force: true });
+  }
   say(
     passed
       ? `Passed on ${nightly.tag}.`
@@ -187,6 +190,7 @@ async function main() {
       if (base !== git(root, ["rev-parse", "HEAD"]).trim()) {
         git(root, ["worktree", "remove", "--force", worktree]);
         say(`Conflicts with ${nightly.tag}: ${result.conflicts.join(", ")}`);
+        if (result.detail) console.error(result.detail.trim());
         say("Commit or drop your changes, then run this again to resolve them.");
         return 2;
       }
@@ -195,6 +199,7 @@ async function main() {
         JSON.stringify({ base, nightly, conflicts: result.conflicts }),
       );
       say(`Conflicts with ${nightly.tag} in ${worktree}:\n${result.conflicts.join("\n")}`);
+      if (result.detail) console.error(result.detail.trim());
       say("Resolve them there, then run this again with --resolved.");
       return 2;
     }

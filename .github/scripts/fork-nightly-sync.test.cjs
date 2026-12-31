@@ -73,7 +73,10 @@ async function repository(
       JSON.stringify({ existing: "Keep", shelf: "Settled" }),
     );
     write(".github/workflows/build.yml", "name: upstream revised build\n");
-    if (conflict) write("shared.txt", conflict.upstream);
+    if (conflict) {
+      if (conflict.upstream === null) git("rm", "shared.txt");
+      else write("shared.txt", conflict.upstream);
+    }
     const next = commit("new published nightly");
     git("checkout", "--quiet", "main");
     const nightly = { ...pinned, tag: "v0.1.0-nightly.20260102.2", commit: next };
@@ -121,6 +124,18 @@ test("a conflicting fork patch creates no candidate and leaves main intact", () 
     assert.equal(result.sha, undefined);
     assert.equal(git("rev-parse", "main"), base);
   }, EDIT_CONFLICT));
+
+test("a fork edit to a file upstream deleted names the missing file in conflicts", () =>
+  repository(
+    ({ cwd, git, base, nightly }) => {
+      const result = createNightlyCandidate({ cwd, base, nightly });
+      assert.equal(result.status, "conflict");
+      assert.deepEqual(result.conflicts, ["shared.txt"]);
+      assert.equal(result.sha, undefined);
+      assert.equal(git("rev-parse", "main"), base);
+    },
+    { base: "base\n", fork: "fork change\n", upstream: null },
+  ));
 
 test("lines the fork only added survive upstream changing the lines beside them", () =>
   repository(
